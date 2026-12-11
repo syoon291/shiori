@@ -32,7 +32,7 @@ jobs:
         # Only the app ships: docs, tests, scripts and repo tooling stay out of the public site.
         run: |
           mkdir _site
-          cp -R index.html styles.css app.js db.js tasks.js merge.js backup.js sync.js ui.js contrast.js task-sheet.js inbox-view.js queue-view.js saved-view.js sync-view.js sw.js manifest.webmanifest icons _site/
+          cp -R index.html styles.css app.js db.js tasks.js merge.js backup.js sync.js ui.js contrast.js task-sheet.js inbox-view.js queue-view.js saved-view.js sync-view.js news.js news-view.js sw.js manifest.webmanifest icons _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

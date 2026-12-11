@@ -8,6 +8,7 @@ Runs as a zero-dependency static app at `https://syoon291.github.io/shiori/`. Th
 
 - **Inbox:** Instant quick capture with optional Web Speech voice dictation, expandable notes, kind pills (`Idea` / `Task` / `Bug`), project bucket, priority (`Now` / `Next` / `Later`), and one-tap **Save** or **Queue for Agent**. Swipe left on any row to delete with an Undo bar.
 - **Queue:** Ready-for-agent and in-progress items sorted by priority (`now` → `next` → `later`) then newest, with a one-tap **Copy Agent Brief** button (clean Markdown prompt), `agentNote` status readouts written back by Mac agents, and quick Done / To Inbox actions.
+- **News:** The daily AI news digest from ai-radar on the Mac, read from the private `shiori-data` repo (`radar/`) with the sync token: "Try this in our stack" first, then by category, each with its source, score and one-line why. A day picker, Refresh, offline copy, and **Save to Inbox** to turn an item into an idea.
 - **Saved:** Live search and filter chips across Project, Kind, and Status to browse saved thoughts, ideas, and completed work.
 - **Sync & Settings:**
   - Private GitHub sync to `syoon291/shiori-data` (`app/tasks.json`) using a fine-grained PAT stored in a device-only IndexedDB database (never exported in backups).

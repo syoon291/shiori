@@ -1,7 +1,7 @@
 // Sync against a mocked GitHub: no network, and only made-up tokens and data.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REPO, PATH, checkAccess, remoteSha, fetchRemote, pushFile, mergeSync, syncDue, looksLikeToken, toBase64, SyncError } from "../sync.js";
+import { REPO, PATH, RADAR_DIR, checkAccess, remoteSha, fetchRemote, fetchRadar, listRadarDays, pushFile, mergeSync, syncDue, looksLikeToken, toBase64, SyncError } from "../sync.js";
 import { mergeStores, tombstoneId } from "../merge.js";
 import { buildBackup, parseBackup } from "../backup.js";
 import { KEY_PATHS } from "../db.js";
@@ -180,4 +180,52 @@ test("toBase64, syncDue, and looksLikeToken behave accurately", () => {
   assert.equal(syncDue("2026-03-01T11:40:00.000Z", now), true);
   assert.equal(looksLikeToken(TOKEN), true);
   assert.equal(looksLikeToken("ghp_FAKE000000000000000000000000"), false);
+});
+
+// ---------- the AI news feed (radar/), read-only ----------
+
+const RADAR = `https://api.github.com/repos/${REPO}/contents/radar`;
+
+function fakeRadar(files = {}) {
+  const calls = [];
+  const fetchFn = async (url, init = {}) => {
+    calls.push({ url, init });
+    if (url === REPO_URL) return json(200, { private: true, permissions: { push: true } });
+    if (url === RADAR) {
+      const names = Object.keys(files);
+      return names.length ? json(200, names.map((n) => ({ name: n, type: "file", sha: "x" }))) : json(404, { message: "Not Found" });
+    }
+    const name = url.slice(RADAR.length + 1);
+    if (name in files) return new Response(files[name], { status: 200 });
+    return json(404, { message: "Not Found" });
+  };
+  return { calls, fetchFn };
+}
+
+test("fetchRadar reads radar/latest.json and dated days, raw and read-only", async () => {
+  const gh = fakeRadar({ "latest.json": '{"date":"2026-04-10"}', "2026-04-09.json": '{"date":"2026-04-09"}' });
+  assert.equal(await fetchRadar(TOKEN, "latest", gh.fetchFn), '{"date":"2026-04-10"}');
+  assert.equal(await fetchRadar(TOKEN, "2026-04-09", gh.fetchFn), '{"date":"2026-04-09"}');
+  for (const c of gh.calls) {
+    assert.equal(c.init.method, undefined, "GET only");
+    assert.equal(c.init.headers.Authorization, `Bearer ${TOKEN}`);
+    assert.equal(c.init.headers.Accept, "application/vnd.github.raw+json");
+    assert.equal(c.init.redirect, "error");
+    assert.ok(!c.url.includes(TOKEN));
+  }
+  assert.equal(RADAR_DIR, "radar");
+});
+
+test("fetchRadar returns null when the day is missing and refuses other paths", async () => {
+  const gh = fakeRadar({});
+  assert.equal(await fetchRadar(TOKEN, "latest", gh.fetchFn), null);
+  assert.equal(gh.calls.at(-1).url, REPO_URL, "a 404 is checked against repo access");
+  await assert.rejects(fetchRadar(TOKEN, "../app/tasks", gh.fetchFn), /not a news day/);
+  await assert.rejects(fetchRadar(TOKEN, "2026-04-09.json?x=", gh.fetchFn), /not a news day/);
+});
+
+test("listRadarDays lists dated files newest first and ignores the rest", async () => {
+  const gh = fakeRadar({ "latest.json": "{}", "2026-04-08.json": "{}", "2026-04-10.json": "{}", "notes.md": "", "2026-04-09.json": "{}" });
+  assert.deepEqual(await listRadarDays(TOKEN, gh.fetchFn), ["2026-04-10", "2026-04-09", "2026-04-08"]);
+  assert.deepEqual(await listRadarDays(TOKEN, fakeRadar({}).fetchFn), []);
 });

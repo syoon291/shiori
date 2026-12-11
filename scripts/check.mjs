@@ -22,6 +22,8 @@ const MODULES = [
   "queue-view.js",
   "saved-view.js",
   "sync-view.js",
+  "news.js",
+  "news-view.js",
 ];
 
 const EXTRA_SCRIPTS = [
