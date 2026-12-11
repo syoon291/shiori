@@ -1,8 +1,9 @@
 // Sync to the owner's private GitHub repo: the backup file (backup.js format)
 // is written to one path, app/tasks.json, through the GitHub Contents API.
-// Nothing else in that repo is ever read or written. Pure functions with fetch
-// passed in, so they run under `node --test` with a mocked fetch as well as in
-// the browser.
+// The only other thing ever touched is the AI news feed under radar/ (written
+// by the Mac's ai-radar), and that only with GET: shiori never writes it.
+// Pure functions with fetch passed in, so they run under `node --test` with a
+// mocked fetch as well as in the browser.
 //
 // The token is passed in by the caller and only ever goes into the
 // Authorization header: it is never put in a message, a URL or a log.
@@ -12,6 +13,10 @@ export const PATH = "app/tasks.json";
 const API = "https://api.github.com";
 const FILE_URL = `${API}/repos/${REPO}/contents/${PATH}`;
 const REPO_URL = `${API}/repos/${REPO}`;
+export const RADAR_DIR = "radar";
+const RADAR_URL = `${API}/repos/${REPO}/contents/${RADAR_DIR}`;
+// radar/latest.json or radar/<YYYY-MM-DD>.json.
+const RADAR_FILE = /^(latest|\d{4}-\d{2}-\d{2})$/;
 const MAX_TRIES = 3;
 const TIMEOUT_MS = 30000;
 
@@ -30,8 +35,10 @@ function headers(token, accept = "application/vnd.github+json") {
 // Every request goes through here: no browser cache (a cached sha would
 // conflict forever), and failures become messages fit to show.
 async function call(fetchFn, url, init) {
-  // Hard guard: this module may only ever touch the repo itself and app/tasks.json.
-  if (url !== FILE_URL && url !== REPO_URL) throw new SyncError("Refusing to touch anything but app/tasks.json.");
+  // Hard guard: this module may only ever touch the repo itself and app/tasks.json,
+  // plus read (never write) the radar/ news feed.
+  const radarRead = (init?.method || "GET") === "GET" && isRadarUrl(url);
+  if (url !== FILE_URL && url !== REPO_URL && !radarRead) throw new SyncError("Refusing to touch anything but app/tasks.json.");
   let res;
   // A timeout so a hung request (captive portal, dead mobile link) never leaves the buttons stuck.
   const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
@@ -149,6 +156,41 @@ export async function mergeSync(token, build, { fetchFn = fetch, message = "shio
     if (!out.conflict) return { sha: out.sha, remote };
   }
   throw new SyncError("GitHub kept reporting a conflict. Try again in a minute.");
+}
+
+function isRadarUrl(url) {
+  if (url === RADAR_URL) return true;
+  if (!url.startsWith(`${RADAR_URL}/`)) return false;
+  const name = url.slice(RADAR_URL.length + 1);
+  return name.endsWith(".json") && RADAR_FILE.test(name.slice(0, -5));
+}
+
+// The AI news feed for one day ("latest" or "YYYY-MM-DD"): its text, or null
+// when ai-radar has not published that day (or anything) yet. Read-only.
+export async function fetchRadar(token, day = "latest", fetchFn = fetch) {
+  if (!RADAR_FILE.test(day)) throw new SyncError("That is not a news day.");
+  const res = await call(fetchFn, `${RADAR_URL}/${day}.json`, { headers: headers(token, "application/vnd.github.raw+json") });
+  if (res.status === 404) {
+    // 404 means "no feed" only when the repo itself is visible.
+    await checkAccess(token, fetchFn);
+    return null;
+  }
+  if (!res.ok) throw await failure(res, "read the AI news feed");
+  return res.text();
+}
+
+// The days with a published feed, newest first ([] when there is no radar/ yet).
+export async function listRadarDays(token, fetchFn = fetch) {
+  const res = await call(fetchFn, RADAR_URL, { headers: headers(token) });
+  if (res.status === 404) return [];
+  if (!res.ok) throw await failure(res, "list the AI news days");
+  const list = await res.json().catch(() => null);
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((e) => (typeof e?.name === "string" ? e.name.replace(/\.json$/, "") : ""))
+    .filter((d) => d !== "latest" && RADAR_FILE.test(d))
+    .sort()
+    .reverse();
 }
 
 // Auto-sync on open: due when the last good sync is older than `intervalMs`

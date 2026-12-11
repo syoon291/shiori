@@ -1,4 +1,4 @@
-// shiori app shell: four tabs (Inbox / Queue / Saved / Sync) rendered into
+// shiori app shell: five tabs (Inbox / Queue / News / Saved / Sync) rendered into
 // <main id="view">, with hash navigation, bottom sheet editing, swipe-left-to-delete
 // with Undo, and optional GitHub Sync for Mac coding agents.
 import * as db from "./db.js";
@@ -8,10 +8,11 @@ import { setTaskSheetRerender, openTaskSheet, deleteTaskWithUndo, setTaskStatus,
 import { inboxView, handleInboxClick, handleInboxInput, handleInboxSubmit, setInboxRerender, stopVoice } from "./inbox-view.js";
 import { queueView, handleQueueClick, setQueueRerender } from "./queue-view.js";
 import { savedView, handleSavedClick, handleSavedInput, setSavedRerender } from "./saved-view.js";
+import { newsView, handleNewsClick, handleNewsChange, setNewsRerender } from "./news-view.js";
 import { syncView, handleSyncAct, handleSyncSubmit, setSyncHooks, doImport, autoSync, hideSyncNotice } from "./sync-view.js";
 
-const TABS = ["inbox", "queue", "saved", "sync"];
-const TAB_TITLES = { inbox: "Inbox", queue: "Queue", saved: "Saved", sync: "Sync" };
+const TABS = ["inbox", "queue", "news", "saved", "sync"];
+const TAB_TITLES = { inbox: "Inbox", queue: "Queue", news: "News", saved: "Saved", sync: "Sync" };
 const view = $("#view");
 const fileInput = $("#import-file");
 const busyEls = new WeakSet();
@@ -26,6 +27,7 @@ function currentTab() {
 const RENDER = {
   inbox: (tasks) => (storeError ? `<h2>Inbox</h2>` : inboxView(tasks)),
   queue: (tasks) => (storeError ? `<h2>Agent Queue</h2>` : queueView(tasks)),
+  news: (tasks) => (storeError ? `<h2>AI News</h2>` : newsView(tasks)),
   saved: (tasks) => (storeError ? `<h2>Saved</h2>` : savedView(tasks)),
   sync: (tasks) => (storeError ? `<h2>Sync &amp; Settings</h2>` : syncView(tasks)),
 };
@@ -83,6 +85,7 @@ setTaskSheetRerender(() => render());
 setInboxRerender(() => render());
 setQueueRerender(() => render());
 setSavedRerender(() => render());
+setNewsRerender(() => render());
 setSyncHooks({ rerender: () => render() });
 
 initContrast();
@@ -106,6 +109,7 @@ view.addEventListener("click", (e) => {
     if (await handleInboxClick(act, el)) return;
     if (await handleQueueClick(act, el)) return;
     if (await handleSavedClick(act, el)) return;
+    if (await handleNewsClick(act, el)) return;
     await handleSyncAct(act, el);
   })?.catch((err) => alert(`That did not work: ${err.message}`));
 });
@@ -118,6 +122,10 @@ view.addEventListener("input", (e) => {
 view.addEventListener("change", (e) => {
   if (handleInboxInput(e)) return;
   const act = e.target.dataset?.act;
+  if (act === "news-day") {
+    handleNewsChange(e).catch((err) => alert(`That did not work: ${err.message}`));
+    return;
+  }
   if (act === "sync-autosync") {
     handleSyncAct(act, e.target).catch((err) => alert(`That did not work: ${err.message}`));
   }

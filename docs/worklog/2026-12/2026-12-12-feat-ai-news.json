@@ -1,0 +1,1 @@
+{"date": "2026-12-12", "project": "shiori", "summary": "Added a News tab that shows the daily AI radar digest from the private data repo, read-only and cached per day for offline, with Save to Inbox turning an item into an Idea task.", "pr": 1}
