@@ -1,0 +1,219 @@
+// Pure functions for the local Mac Agent Bridge CLI (scripts/shiori-bridge.mjs).
+// Kept free of child_process/fs calls so every formatter, parser, and update
+// rule is directly unit-tested under `node --test`.
+import { buildBackup, parseBackup } from "../backup.js";
+import { KEY_PATHS } from "../db.js";
+import {
+  STATUSES, KINDS,
+  KIND_LABELS, PRIORITY_LABELS, STATUS_LABELS,
+  normalizeTask, normalizeKind, normalizePriority, normalizeStatus,
+  queueTasks, inboxTasks, filterTasks, projectName, updateTask,
+} from "../tasks.js";
+
+export const DEFAULT_REPO = "syoon291/shiori-data";
+export const DEFAULT_PATH = "app/tasks.json";
+
+export function parseCliArgs(argv) {
+  const args = [...argv];
+  const command = args[0] && !args[0].startsWith("-") ? args.shift() : "help";
+  const positionals = [];
+  const flags = {};
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "-h" || a === "--help") {
+      flags.help = true;
+      continue;
+    }
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      if (eq !== -1) {
+        flags[a.slice(2, eq)] = a.slice(eq + 1);
+      } else {
+        const key = a.slice(2);
+        const next = args[i + 1];
+        if (next === undefined || next.startsWith("--")) flags[key] = true;
+        else { flags[key] = next; i++; }
+      }
+      continue;
+    }
+    positionals.push(a);
+  }
+  return { command, positionals, flags };
+}
+
+export function parseBackupPayload(text) {
+  const known = Object.keys(KEY_PATHS);
+  const parsed = parseBackup(text, known, KEY_PATHS);
+  if (!parsed.ok) throw new Error(`Invalid shiori data: ${parsed.error}`);
+  const stores = {
+    meta: parsed.backup.stores.meta ?? [],
+    tasks: parsed.backup.stores.tasks ?? [],
+    projects: parsed.backup.stores.projects ?? [],
+    deleted: parsed.backup.stores.deleted ?? [],
+  };
+  return { backup: parsed.backup, stores };
+}
+
+function renderTaskBullets(t, { includeProject = false, projects = [] } = {}) {
+  const pri = PRIORITY_LABELS[normalizePriority(t.priority)].toUpperCase();
+  const knd = KIND_LABELS[normalizeKind(t.kind)];
+  const proj = includeProject ? ` · ${projectName(projects, t.project)}` : "";
+  const lines = [`- **[${pri} · ${knd}${proj}]** ${t.title} (\`${t.id}\`)`];
+  if (t.notes) {
+    const noteLines = t.notes.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (noteLines.length === 1) {
+      lines.push(`  - Notes: ${noteLines[0]}`);
+    } else if (noteLines.length > 1) {
+      lines.push("  - Notes:");
+      for (const nl of noteLines) lines.push(`    - ${nl}`);
+    }
+  }
+  if (t.agentNote) {
+    lines.push(`  - Agent note: ${t.agentNote}`);
+  }
+  return lines;
+}
+
+export function formatInboxMarkdown(stores, { now = new Date() } = {}) {
+  const tasks = (stores?.tasks ?? []).map(normalizeTask);
+  const projects = stores?.projects ?? [];
+
+  const queuedAll = queueTasks(tasks);
+  const inProgress = queuedAll.filter((t) => t.status === "in_progress");
+  const ready = queuedAll.filter((t) => t.status === "queued");
+  const inbox = inboxTasks(tasks);
+  const done = tasks
+    .filter((t) => t.status === "done")
+    .sort((a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt))
+    .slice(0, 10);
+
+  const lines = [
+    "# Shiori Agent Inbox",
+    "",
+    `Pulled: ${now.toISOString()} · In progress: ${inProgress.length} · Queued: ${ready.length} · Inbox: ${inbox.length} · Done: ${tasks.filter((t) => t.status === "done").length}`,
+  ];
+
+  if (inProgress.length) {
+    lines.push("", "## In Progress", "");
+    for (const t of inProgress) {
+      lines.push(...renderTaskBullets(t, { includeProject: true, projects }));
+    }
+  }
+
+  lines.push("", "## Queued for Agent");
+  if (!ready.length) {
+    lines.push("", "_No queued items right now._");
+  } else {
+    const groups = new Map();
+    for (const t of ready) {
+      if (!groups.has(t.project)) groups.set(t.project, []);
+      groups.get(t.project).push(t);
+    }
+    for (const [pid, list] of groups) {
+      lines.push("", `### ${projectName(projects, pid)} (\`${pid}\`)`, "");
+      for (const t of list) lines.push(...renderTaskBullets(t));
+    }
+  }
+
+  lines.push("", "## Saved Ideas & Inbox");
+  if (!inbox.length) {
+    lines.push("", "_Inbox is empty._");
+  } else {
+    lines.push("");
+    for (const t of inbox) {
+      lines.push(...renderTaskBullets(t, { includeProject: true, projects }));
+    }
+  }
+
+  if (done.length) {
+    lines.push("", "## Recently Completed", "");
+    for (const t of done) {
+      const proj = projectName(projects, t.project);
+      lines.push(`- [x] ${t.title} (\`${t.id}\` · ${proj})${t.agentNote ? ` — ${t.agentNote}` : ""}`);
+    }
+  }
+
+  lines.push(
+    "",
+    "---",
+    "Update a task back to phone:",
+    "`node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox> --note \"...\"`",
+    ""
+  );
+
+  return lines.join("\n");
+}
+
+export function formatTaskList(tasks, projects = [], { status = "all", project = "all", kind = "all" } = {}) {
+  const normStatus = status && status !== "all" ? normalizeStatus(status) : "all";
+  const normKind = kind && kind !== "all" ? normalizeKind(kind) : "all";
+  let list = filterTasks(tasks.map(normalizeTask), { status: normStatus, project: project || "all", kind: normKind });
+  if (normStatus === "queued" || normStatus === "in_progress") {
+    list = queueTasks(list);
+  }
+  if (!list.length) return "No matching tasks.";
+
+  const lines = [];
+  for (const t of list) {
+    const pri = PRIORITY_LABELS[t.priority].toUpperCase().padEnd(5);
+    const st = STATUS_LABELS[t.status];
+    const knd = KIND_LABELS[t.kind];
+    const proj = projectName(projects, t.project);
+    lines.push(`${t.id}  [${pri}]  (${st} · ${knd} · ${proj})  ${t.title}`);
+    if (t.notes) lines.push(`    Notes: ${t.notes.replace(/\s*\r?\n\s*/g, " / ")}`);
+    if (t.agentNote) lines.push(`    Agent: ${t.agentNote}`);
+  }
+  return lines.join("\n");
+}
+
+export function applyTaskUpdate(stores, idQuery, { status, note, now = new Date() } = {}) {
+  const q = String(idQuery || "").trim();
+  if (!q) throw new Error("Task id is required.");
+  if (status !== undefined && !STATUSES.includes(status)) {
+    throw new Error(`Invalid status "${status}". Expected one of: ${STATUSES.join(", ")}.`);
+  }
+  if (status === undefined && note === undefined) {
+    throw new Error("Provide --status and/or --note to update a task.");
+  }
+
+  const tasks = stores?.tasks ?? [];
+  let matches = tasks.filter((t) => t.id === q);
+  if (!matches.length) matches = tasks.filter((t) => String(t.id).startsWith(q));
+  if (!matches.length) throw new Error(`Task "${q}" not found.`);
+  if (matches.length > 1) {
+    throw new Error(`Task id prefix "${q}" matched multiple items: ${matches.map((m) => m.id).join(", ")}.`);
+  }
+
+  const target = matches[0];
+  const patch = {};
+  if (status !== undefined) patch.status = status;
+  if (note !== undefined) patch.agentNote = String(note);
+
+  const updated = {
+    ...updateTask(target, patch, now),
+    editedAt: now.toISOString(),
+  };
+
+  const nextTasks = tasks.map((t) => (t.id === target.id ? updated : t));
+  const nextStores = { ...stores, tasks: nextTasks };
+  return { stores: nextStores, task: updated, backup: buildBackup(nextStores, now) };
+}
+
+export function summarizePull(stores, outDir) {
+  const tasks = (stores?.tasks ?? []).map(normalizeTask);
+  const queued = tasks.filter((t) => t.status === "queued").length;
+  const inProgress = tasks.filter((t) => t.status === "in_progress").length;
+  const inbox = tasks.filter((t) => t.status === "inbox").length;
+  const done = tasks.filter((t) => t.status === "done").length;
+  return `Pulled ${tasks.length} tasks (${queued} queued, ${inProgress} in progress, ${inbox} inbox, ${done} done) -> ${outDir}/INBOX.md`;
+}
+
+export function validateListFlags({ status, kind }) {
+  if (status && status !== "all" && !STATUSES.includes(status)) {
+    throw new Error(`Invalid --status "${status}". Expected: all, ${STATUSES.join(", ")}.`);
+  }
+  if (kind && kind !== "all" && !KINDS.includes(kind)) {
+    throw new Error(`Invalid --kind "${kind}". Expected: all, ${KINDS.join(", ")}.`);
+  }
+}

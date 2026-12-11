@@ -1,0 +1,10 @@
+{
+  "name": "shiori",
+  "private": true,
+  "type": "module",
+  "description": "No dependencies and no build: this file only marks the scripts as ES modules for Node and names the test commands.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs"
+  }
+}

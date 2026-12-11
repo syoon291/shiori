@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- No third-party code: scripts only from this site, network only to this site and the GitHub API (sync). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>shiori</title>
+  <meta name="description" content="Capture thoughts, ideas, bugs and tasks on the go and queue ready items for AI coding agents.">
+  <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="shiori">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1 class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      shiori
+    </h1>
+    <a class="icon-btn" href="#sync" aria-label="Sync and settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5"/></svg>
+    </a>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+  <!-- Screen readers hear what changed in the view (item saved, queued, synced, undone). -->
+  <div id="announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="undo-bar" id="undo-bar" role="status" aria-live="polite" hidden>
+    <span id="undo-text"></span>
+    <button type="button" class="undo-btn" data-act="undo-run">Undo</button>
+    <button type="button" class="undo-close" data-act="undo-dismiss" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-tab="inbox" aria-label="Inbox">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2-7h12l2 7v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6Z"/><path d="M4 13h5l1.5 2.5h3L15 13h5"/></svg>
+        <i class="tab-badge" hidden>0</i>
+      </span>
+      <span>Inbox</span>
+    </button>
+    <button type="button" data-tab="queue" aria-label="Queue">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
+        <i class="tab-badge" hidden>0</i>
+      </span>
+      <span>Queue</span>
+    </button>
+    <button type="button" data-tab="saved" aria-label="Saved">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      </span>
+      <span>Saved</span>
+    </button>
+    <button type="button" data-tab="sync" aria-label="Sync">
+      <span class="tab-icon">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </span>
+      <span>Sync</span>
+    </button>
+  </nav>
+
+  <dialog id="panel-dialog" aria-labelledby="panel-title">
+    <div class="sheet" id="panel"></div>
+  </dialog>
+
+  <input id="import-file" type="file" accept="application/json,.json" hidden>
+  <noscript><p class="wrap">shiori needs JavaScript turned on.</p></noscript>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
