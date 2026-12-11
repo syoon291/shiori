@@ -1,12 +1,11 @@
-# Hosting on GitHub Pages. Every pull request runs the unit tests and fast check
-# and stages the site artifact; only a push to main (or a manual run) deploys it
-# to GitHub Pages (repo Pages source: GitHub Actions).
+# Hosting on GitHub Pages. Runs unit tests and static checks, stages the site
+# artifact, and deploys to GitHub Pages on push to main (or a manual run).
+# Pull requests are verified by ci.yml to avoid duplicate test runs.
 name: Pages
 
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -14,7 +13,7 @@ permissions:
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   build:

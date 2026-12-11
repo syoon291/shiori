@@ -41,8 +41,28 @@ export function parseBackup(text, knownStores, keyPaths = {}) {
     if (records.some((r) => !r || typeof r !== "object" || Array.isArray(r))) return { ok: false, error: `The "${name}" section has a bad record.` };
     const kp = keyPaths[name];
     if (kp && records.some((r) => !validKey(r[kp]))) return { ok: false, error: `The "${name}" section has a record without a valid "${kp}".` };
+    if (name === "tasks" && records.some((r) => !validTask(r))) return { ok: false, error: `The "${name}" section has a bad task record.` };
+    if (name === "projects" && records.some((r) => !validProject(r))) return { ok: false, error: `The "${name}" section has a project without a name.` };
+    if (name === "deleted" && records.some((r) => typeof r.store !== "string" || !r.store || typeof r.at !== "string" || !validKey(r.key))) return { ok: false, error: `The "${name}" section has a bad record.` };
   }
+  if (!Object.keys(stores).length) return { ok: false, error: "The backup has no data." };
   return { ok: true, backup: data };
+}
+
+function validTask(r) {
+  if (typeof r.title !== "string" || !r.title.trim()) return false;
+  for (const f of ["notes", "agentNote", "kind", "status", "priority", "project", "createdAt", "updatedAt", "editedAt"]) {
+    if (f in r && typeof r[f] !== "string") return false;
+  }
+  return true;
+}
+
+function validProject(r) {
+  if (typeof r.name !== "string" || !r.name.trim()) return false;
+  for (const f of ["updatedAt", "editedAt"]) {
+    if (f in r && typeof r[f] !== "string") return false;
+  }
+  return true;
 }
 
 // A key IndexedDB accepts, limited to what JSON can carry: a non-empty string or a finite number.

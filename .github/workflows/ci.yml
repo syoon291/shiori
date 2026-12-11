@@ -1,8 +1,7 @@
+# Pull-request verification. Pushes to main are tested, checked, staged, and deployed by pages.yml.
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:

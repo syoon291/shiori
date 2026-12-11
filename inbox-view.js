@@ -37,9 +37,9 @@ export function stopVoice() {
   listening = false;
 }
 
-export async function inboxView() {
+export async function inboxView(tasksPromise) {
   const [tasks, projects, notice] = await Promise.all([
-    db.getAll("tasks"),
+    tasksPromise ?? db.getAll("tasks"),
     db.getAll("projects"),
     syncErrorNotice(),
   ]);

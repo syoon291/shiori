@@ -30,7 +30,7 @@ function fmt(iso) {
   return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never";
 }
 
-export async function syncView() {
+export async function syncView(tasksPromise) {
   let token = null, lastSyncedAt = null, lastError = null, linked = false, autoOn = true;
   let tasks = [], projects = [], lastExport = null, lastImport = null;
   try {
@@ -40,7 +40,7 @@ export async function syncView() {
       db.getDevice("lastSyncError", null),
       db.getDevice("syncSha", null).then(Boolean),
       db.getDevice("autoSyncEnabled", true),
-      db.getAll("tasks"),
+      tasksPromise ?? db.getAll("tasks"),
       db.getAll("projects"),
       db.getMeta("lastExportAt", null),
       db.getMeta("lastImportAt", null),
@@ -226,10 +226,13 @@ async function restore() {
     return;
   }
   await db.replaceAll(parsed.backup.stores);
-  try { await db.setMeta("lastImportAt", new Date().toISOString()); } catch {}
-  await db.setDevice("syncSha", remote.sha);
-  await db.setDevice("lastSyncedAt", new Date().toISOString());
-  await db.delDevice("lastSyncError");
+  const restoredAt = new Date().toISOString();
+  try { await db.setMeta("lastImportAt", restoredAt); } catch {}
+  try {
+    await db.setDevice("syncSha", remote.sha);
+    await db.setDevice("lastSyncedAt", restoredAt);
+    await db.delDevice("lastSyncError");
+  } catch {}
   saySync(`Restored ${total} records from shiori-data.`, "good");
   announce(`Restored ${total} records.`);
 }
@@ -417,6 +420,7 @@ export async function hideSyncNotice() {
 }
 
 export async function autoSync(now = new Date()) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   try {
     const autoOn = await db.getDevice("autoSyncEnabled", true);
     if (!autoOn) return;

@@ -24,18 +24,18 @@ function currentTab() {
 }
 
 const RENDER = {
-  inbox: () => (storeError ? `<h2>Inbox</h2>` : inboxView()),
-  queue: () => (storeError ? `<h2>Agent Queue</h2>` : queueView()),
-  saved: () => (storeError ? `<h2>Saved</h2>` : savedView()),
-  sync: () => (storeError ? `<h2>Sync &amp; Settings</h2>` : syncView()),
+  inbox: (tasks) => (storeError ? `<h2>Inbox</h2>` : inboxView(tasks)),
+  queue: (tasks) => (storeError ? `<h2>Agent Queue</h2>` : queueView(tasks)),
+  saved: (tasks) => (storeError ? `<h2>Saved</h2>` : savedView(tasks)),
+  sync: (tasks) => (storeError ? `<h2>Sync &amp; Settings</h2>` : syncView(tasks)),
 };
 
-async function updateBadges() {
+async function updateBadges(tasks) {
   if (storeError) return;
   try {
-    const tasks = await db.getAll("tasks");
-    const inboxN = tasks.filter((t) => t.status === "inbox").length;
-    const queueN = tasks.filter((t) => t.status === "queued" || t.status === "in_progress").length;
+    const list = tasks ?? await db.getAll("tasks");
+    const inboxN = list.filter((t) => t.status === "inbox").length;
+    const queueN = list.filter((t) => t.status === "queued" || t.status === "in_progress").length;
     const setBadge = (tab, n) => {
       const el = document.querySelector(`.tabs button[data-tab="${tab}"] .tab-badge`);
       if (!el) return;
@@ -60,8 +60,11 @@ async function render() {
   const banner = storeError
     ? `<div class="card warn-card" role="alert"><strong>Storage is unavailable.</strong> <span class="small">${esc(storeError)} Nothing you enter will be saved.</span></div>`
     : "";
+  // Read tasks once per render cycle and share the promise between the active view and tab badges.
+  const tasksPromise = storeError ? null : db.getAll("tasks");
+  tasksPromise?.catch(() => {});
   let html;
-  try { html = await RENDER[tab](); }
+  try { html = await RENDER[tab](tasksPromise); }
   catch (e) { html = `<div class="card warn-card" role="alert"><strong>Something went wrong.</strong> <span class="small">${esc(e.message)}</span></div>`; }
   if (seq !== renderSeq) return;
 
@@ -71,7 +74,9 @@ async function render() {
   if (again && !again.disabled) again.focus({ preventScroll: true });
   else if (active) view.focus({ preventScroll: true });
   restoreFocus(view);
-  updateBadges();
+  if (tasksPromise) {
+    tasksPromise.then((tasks) => { if (seq === renderSeq) updateBadges(tasks); }).catch(() => {});
+  }
 }
 
 setTaskSheetRerender(() => render());

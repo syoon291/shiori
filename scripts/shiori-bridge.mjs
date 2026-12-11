@@ -44,7 +44,7 @@ function fetchRemoteViaGh(repo, filePath) {
   try {
     rawJson = execFileSync(
       "gh",
-      ["api", "-H", "Accept: application/vnd.github+json", `repos/${repo}/contents/${filePath}`],
+      ["api", "-H", "Accept: application/vnd.github.object+json", `repos/${repo}/contents/${filePath}`],
       { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }
     );
   } catch (err) {
@@ -55,7 +55,7 @@ function fetchRemoteViaGh(repo, filePath) {
   const meta = JSON.parse(rawJson);
   if (typeof meta?.sha !== "string") throw new Error("GitHub returned an unexpected response without a file sha.");
   let text;
-  if (typeof meta.content === "string" && meta.encoding === "base64") {
+  if (typeof meta.content === "string" && meta.encoding === "base64" && (meta.content.length > 0 || meta.size === 0)) {
     text = Buffer.from(meta.content.replace(/\s+/g, ""), "base64").toString("utf8");
   } else {
     text = execFileSync(

@@ -35,7 +35,8 @@ async function call(fetchFn, url, init) {
   let res;
   // A timeout so a hung request (captive portal, dead mobile link) never leaves the buttons stuck.
   const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
-  try { res = await fetchFn(url, { cache: "no-store", signal, ...init }); }
+  // redirect "error": a redirect (e.g. a renamed repo) must not carry the token past the allowlist.
+  try { res = await fetchFn(url, { cache: "no-store", redirect: "error", signal, ...init }); }
   catch { throw new SyncError("Could not reach GitHub. Check the connection and try again."); }
   return res;
 }
@@ -61,23 +62,25 @@ export function toBase64(text) {
 export async function checkAccess(token, fetchFn = fetch) {
   const res = await call(fetchFn, REPO_URL, { headers: headers(token) });
   if (!res.ok) throw await failure(res, "access to shiori-data");
-  const repo = await res.json();
-  if (repo?.permissions && repo.permissions.push === false) {
+  const repo = await res.json().catch(() => null);
+  if (!repo || typeof repo !== "object") throw new SyncError("GitHub sent an unexpected answer for shiori-data.");
+  if (repo.permissions && repo.permissions.push === false) {
     throw new SyncError("The token can read shiori-data but not write to it. Give it Contents read and write.", 403);
   }
-  return { private: repo?.private === true };
+  return { private: repo.private === true };
 }
 
 // The current file's sha, or null when there is no app/tasks.json yet.
+// The object media type answers for files over 1 MB too (with empty content).
 export async function remoteSha(token, fetchFn = fetch) {
-  const res = await call(fetchFn, FILE_URL, { headers: headers(token) });
+  const res = await call(fetchFn, FILE_URL, { headers: headers(token, "application/vnd.github.object+json") });
   if (res.status === 404) {
     // 404 means "no file" only when the repo itself is visible.
     await checkAccess(token, fetchFn);
     return null;
   }
   if (!res.ok) throw await failure(res, "read app/tasks.json");
-  const meta = await res.json();
+  const meta = await res.json().catch(() => null);
   if (typeof meta?.sha !== "string") throw new SyncError("GitHub sent an unexpected answer for app/tasks.json.");
   return meta.sha;
 }
@@ -104,12 +107,13 @@ async function putOnce(token, text, sha, fetchFn, message) {
     body: JSON.stringify(body),
   });
   if (res.ok) {
-    const out = await res.json();
+    const out = await res.json().catch(() => null);
     const next = out?.content?.sha;
     if (typeof next !== "string") throw new SyncError("GitHub saved the file but sent an unexpected answer.");
     return { sha: next };
   }
-  if (res.status === 409 || res.status === 422) return { conflict: true };
+  // 422 means "a sha was needed" only when none was sent; otherwise it is a real refusal.
+  if (res.status === 409 || (res.status === 422 && !sha)) return { conflict: true };
   throw await failure(res, "save app/tasks.json");
 }
 
@@ -133,6 +137,11 @@ export async function pushFile(token, text, sha, { fetchFn = fetch, message = "s
 // nothing written elsewhere is ever overwritten unmerged. Returns
 // { sha (the new version), remote (what the written text was built from) }.
 export async function mergeSync(token, build, { fetchFn = fetch, message = "shiori sync" } = {}) {
+  // Tasks go only to a private repo: refuse to write if shiori-data is (or became) public.
+  const access = await checkAccess(token, fetchFn);
+  if (access.private !== true) {
+    throw new SyncError(`${REPO} is not private, so your tasks were not sent. Make the repo private on GitHub, then sync again.`);
+  }
   for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
     const remote = await fetchRemote(token, fetchFn);
     const text = await build(remote);

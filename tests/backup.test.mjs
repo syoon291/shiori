@@ -32,9 +32,19 @@ test("parseBackup accepts a valid backup and rejects malformed ones", () => {
   assert.equal(parseBackup(JSON.stringify({ app: "other", schema: 1, stores: {} }), KNOWN, KEY_PATHS).ok, false);
   assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 0, stores: {} }), KNOWN, KEY_PATHS).ok, false);
   assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: SCHEMA + 1, stores: {} }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: {} }), KNOWN, KEY_PATHS).ok, false);
   assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { mystery: [] } }), KNOWN, KEY_PATHS).ok, false);
   assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: "nope" } }), KNOWN, KEY_PATHS).ok, false);
   assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: [{ title: "missing id" }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: [{ id: "t_1" }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: [{ id: "t_1", title: "   " }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: [{ id: "t_1", title: "ok", notes: 42 }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { projects: [{ id: "p_1" }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { projects: [{ id: "p_1", name: "" }] } }), KNOWN, KEY_PATHS).ok, false);
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { deleted: [{ id: "tasks:\"t_1\"", store: "tasks" }] } }), KNOWN, KEY_PATHS).ok, false);
+
+  // Empty arrays inside valid store keys remain valid.
+  assert.equal(parseBackup(JSON.stringify({ app: APP_ID, schema: 1, stores: { tasks: [], projects: [], meta: [], deleted: [] } }), KNOWN, KEY_PATHS).ok, true);
 });
 
 test("countRecords counts each store", () => {

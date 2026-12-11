@@ -46,16 +46,19 @@ test("targets syoon291/shiori-data at app/tasks.json", () => {
   assert.equal(PATH, "app/tasks.json");
 });
 
-test("every request carries the token only in Authorization header, uncached", async () => {
+test("every request carries the token only in Authorization header, uncached, with redirect error", async () => {
   const gh = fakeGitHub({ file: { sha: "abc", text: "{}" } });
   await fetchRemote(TOKEN, gh.fetch);
   await pushFile(TOKEN, "{}", "abc", { fetchFn: gh.fetch });
   for (const c of gh.calls) {
     assert.equal(c.init.headers.Authorization, `Bearer ${TOKEN}`);
     assert.equal(c.init.cache, "no-store");
+    assert.equal(c.init.redirect, "error");
     assert.ok(!c.url.includes(TOKEN));
     assert.ok(!(c.init.body || "").includes(TOKEN));
   }
+  const metaCall = gh.calls.find((c) => c.method === "GET" && c.url === FILE);
+  assert.equal(metaCall.init.headers.Accept, "application/vnd.github.object+json");
 });
 
 test("remoteSha and fetchRemote handle missing and existing files", async () => {
@@ -137,6 +140,36 @@ test("phone and Mac agent syncing in turn preserve edits and deletes", async () 
   phone = await sync({ ...phone, tasks: [], deleted: [{ id: tombstoneId("tasks", "t_1"), store: "tasks", key: "t_1", at: at(3) }] });
   mac = await sync(mac);
   assert.deepEqual(mac.tasks, []);
+});
+
+test("mergeSync refuses to push when repo is public", async () => {
+  const gh = fakeGitHub({ repo: { private: false, permissions: { push: true } } });
+  await assert.rejects(
+    mergeSync(TOKEN, () => "{}", { fetchFn: gh.fetch }),
+    (e) => e instanceof SyncError && /not private/i.test(e.message)
+  );
+  assert.equal(gh.calls.some((c) => c.method === "PUT"), false);
+});
+
+test("putOnce treats 422 as conflict only when sha was omitted, and fails fast when sha was sent", async () => {
+  const racedCreate = fakeGitHub({ file: { sha: "existing", text: "{}" } });
+  const sha = await pushFile(TOKEN, '{"v":2}', null, { fetchFn: racedCreate.fetch });
+  assert.equal(sha, racedCreate.file.sha);
+  assert.deepEqual(racedCreate.calls.map((c) => c.method), ["PUT", "GET", "PUT"]);
+
+  const refused = fakeGitHub({ file: { sha: "s1", text: "{}" }, status: { PUT: [422] } });
+  await assert.rejects(
+    pushFile(TOKEN, '{"v":2}', "s1", { fetchFn: refused.fetch }),
+    (e) => e instanceof SyncError && e.status === 422
+  );
+  assert.equal(refused.calls.length, 1);
+});
+
+test("non-JSON 200 responses produce SyncError instead of raw SyntaxError", async () => {
+  const html200 = async () => new Response("<html>oops</html>", { status: 200 });
+  await assert.rejects(checkAccess(TOKEN, html200), (e) => e instanceof SyncError);
+  await assert.rejects(remoteSha(TOKEN, html200), (e) => e instanceof SyncError);
+  await assert.rejects(pushFile(TOKEN, "{}", "s1", { fetchFn: html200 }), (e) => e instanceof SyncError);
 });
 
 test("toBase64, syncDue, and looksLikeToken behave accurately", () => {

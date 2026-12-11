@@ -15,6 +15,16 @@ const filters = {
   status: "all",
 };
 
+const SEARCH_DEBOUNCE_MS = 150;
+let searchTimer = null;
+let searchSeq = 0;
+
+function cancelPendingSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = null;
+  searchSeq++;
+}
+
 function resultsMarkup(tasks, projects) {
   const items = filterTasks(tasks, filters);
   const hasFilter = !!(filters.query.trim() || filters.project !== "all" || filters.kind !== "all" || filters.status !== "all");
@@ -33,8 +43,9 @@ function resultsMarkup(tasks, projects) {
     </ul>`;
 }
 
-export async function savedView() {
-  const [tasks, projects] = await Promise.all([db.getAll("tasks"), db.getAll("projects")]);
+export async function savedView(tasksPromise) {
+  cancelPendingSearch();
+  const [tasks, projects] = await Promise.all([tasksPromise ?? db.getAll("tasks"), db.getAll("projects")]);
   const sortedProjects = [...projects].sort((a, b) => (a.id === "general" ? -1 : b.id === "general" ? 1 : a.name.localeCompare(b.name)));
   if (filters.project !== "all" && !sortedProjects.some((p) => p.id === filters.project)) {
     filters.project = "all";
@@ -79,18 +90,27 @@ export async function savedView() {
 export async function handleSavedInput(e) {
   if (e.target.id !== "saved-search") return false;
   filters.query = e.target.value;
-  const box = document.getElementById("saved-results");
-  if (!box) return true;
-  const [tasks, projects] = await Promise.all([db.getAll("tasks"), db.getAll("projects")]);
-  box.innerHTML = resultsMarkup(tasks, projects);
+  clearTimeout(searchTimer);
+  const seq = ++searchSeq;
+  searchTimer = setTimeout(async () => {
+    searchTimer = null;
+    try {
+      const [tasks, projects] = await Promise.all([db.getAll("tasks"), db.getAll("projects")]);
+      if (seq !== searchSeq) return;
+      const box = document.getElementById("saved-results");
+      if (!box) return;
+      box.innerHTML = resultsMarkup(tasks, projects);
+    } catch {}
+  }, SEARCH_DEBOUNCE_MS);
   return true;
 }
 
 export async function handleSavedClick(act, el) {
-  if (act === "saved-status") { filters.status = el.dataset.v || "all"; await rerender(); return true; }
-  if (act === "saved-kind") { filters.kind = el.dataset.v || "all"; await rerender(); return true; }
-  if (act === "saved-project") { filters.project = el.dataset.v || "all"; await rerender(); return true; }
+  if (act === "saved-status") { cancelPendingSearch(); filters.status = el.dataset.v || "all"; await rerender(); return true; }
+  if (act === "saved-kind") { cancelPendingSearch(); filters.kind = el.dataset.v || "all"; await rerender(); return true; }
+  if (act === "saved-project") { cancelPendingSearch(); filters.project = el.dataset.v || "all"; await rerender(); return true; }
   if (act === "saved-reset") {
+    cancelPendingSearch();
     filters.query = "";
     filters.status = "all";
     filters.kind = "all";

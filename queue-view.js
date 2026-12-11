@@ -18,9 +18,9 @@ function fmtShort(iso) {
   return iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
 }
 
-export async function queueView() {
+export async function queueView(tasksPromise) {
   const [tasks, projects, token, lastSyncedAt, lastError] = await Promise.all([
-    db.getAll("tasks"),
+    tasksPromise ?? db.getAll("tasks"),
     db.getAll("projects"),
     db.getDevice("syncToken", null).catch(() => null),
     db.getDevice("lastSyncedAt", null).catch(() => null),

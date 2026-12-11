@@ -35,7 +35,7 @@ let dbPromise;
 
 export function openDB() {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  const p = new Promise((resolve, reject) => {
     if (!("indexedDB" in globalThis)) { reject(new Error("This browser has no IndexedDB.")); return; }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (e) => {
@@ -45,14 +45,17 @@ export function openDB() {
     req.onsuccess = () => {
       const db = req.result;
       // Another tab opened a newer version: close so its upgrade can run.
-      db.onversionchange = () => { db.close(); dbPromise = undefined; };
+      db.onversionchange = () => { db.close(); if (dbPromise === p) dbPromise = undefined; };
+      // iOS Safari can close an idle handle in the background; drop it so the next call reopens cleanly.
+      db.onclose = () => { if (dbPromise === p) dbPromise = undefined; };
       resolve(db);
     };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error("shiori is open in another tab with an older version. Close it and reload."));
   });
-  dbPromise.catch(() => { dbPromise = undefined; });
-  return dbPromise;
+  dbPromise = p;
+  p.catch(() => { if (dbPromise === p) dbPromise = undefined; });
+  return p;
 }
 
 const done = (tx) => new Promise((resolve, reject) => {
@@ -211,19 +214,22 @@ let devicePromise;
 
 function openDevice() {
   if (devicePromise) return devicePromise;
-  devicePromise = new Promise((resolve, reject) => {
+  const p = new Promise((resolve, reject) => {
     if (!("indexedDB" in globalThis)) { reject(new Error("This browser has no IndexedDB.")); return; }
     const req = indexedDB.open(DEVICE_DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore("kv", { keyPath: "key" });
     req.onsuccess = () => {
       const db = req.result;
-      db.onversionchange = () => { db.close(); devicePromise = undefined; };
+      db.onversionchange = () => { db.close(); if (devicePromise === p) devicePromise = undefined; };
+      // iOS Safari can close an idle handle in the background; drop it so the next call reopens cleanly.
+      db.onclose = () => { if (devicePromise === p) devicePromise = undefined; };
       resolve(db);
     };
     req.onerror = () => reject(req.error);
   });
-  devicePromise.catch(() => { devicePromise = undefined; });
-  return devicePromise;
+  devicePromise = p;
+  p.catch(() => { if (devicePromise === p) devicePromise = undefined; });
+  return p;
 }
 
 export async function getDevice(key, fallback) {
