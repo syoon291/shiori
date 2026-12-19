@@ -4,9 +4,9 @@
 import { buildBackup, parseBackup } from "../backup.js";
 import { KEY_PATHS } from "../db.js";
 import {
-  STATUSES, KINDS,
+  STATUSES, KINDS, PRIORITIES,
   KIND_LABELS, PRIORITY_LABELS, STATUS_LABELS,
-  normalizeTask, normalizeKind, normalizePriority, normalizeStatus,
+  createTask, normalizeTask, normalizeKind, normalizePriority, normalizeStatus,
   queueTasks, inboxTasks, filterTasks, projectName, updateTask,
 } from "../tasks.js";
 
@@ -198,6 +198,32 @@ export function applyTaskUpdate(stores, idQuery, { status, note, now = new Date(
   const nextTasks = tasks.map((t) => (t.id === target.id ? updated : t));
   const nextStores = { ...stores, tasks: nextTasks };
   return { stores: nextStores, task: updated, backup: buildBackup(nextStores, now) };
+}
+
+export function applyTaskAdd(
+  stores,
+  titleInput,
+  { notes = "", kind = "idea", status = "inbox", priority = "next", project = "general", agentNote = "", now = new Date() } = {}
+) {
+  const title = String(titleInput || "").trim();
+  if (!title) throw new Error("Title is required.");
+  if (!KINDS.includes(kind)) {
+    throw new Error(`Invalid kind "${kind}". Expected one of: ${KINDS.join(", ")}.`);
+  }
+  if (!STATUSES.includes(status)) {
+    throw new Error(`Invalid status "${status}". Expected one of: ${STATUSES.join(", ")}.`);
+  }
+  if (!PRIORITIES.includes(priority)) {
+    throw new Error(`Invalid priority "${priority}". Expected one of: ${PRIORITIES.join(", ")}.`);
+  }
+
+  const created = {
+    ...createTask({ title, notes, kind, status, priority, project, agentNote }, now),
+    editedAt: now.toISOString(),
+  };
+  const nextTasks = [created, ...(stores?.tasks ?? [])];
+  const nextStores = { ...stores, tasks: nextTasks };
+  return { stores: nextStores, task: created, backup: buildBackup(nextStores, now) };
 }
 
 export function summarizePull(stores, outDir) {

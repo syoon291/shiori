@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import {
   DEFAULT_REPO, DEFAULT_PATH,
   parseCliArgs, parseBackupPayload, formatInboxMarkdown, formatTaskList,
-  applyTaskUpdate, summarizePull, validateListFlags,
+  applyTaskAdd, applyTaskUpdate, summarizePull, validateListFlags,
 } from "./bridge-lib.mjs";
 
 const MAX_TRIES = 3;
@@ -28,6 +28,7 @@ function usage() {
 Usage:
   node scripts/shiori-bridge.mjs pull [--out ~/.shiori] [--repo owner/repo] [--path app/tasks.json]
   node scripts/shiori-bridge.mjs list [--status queued|in_progress|inbox|done|all] [--project slug] [--kind idea|task|bug]
+  node scripts/shiori-bridge.mjs add "<title>" [--notes "..."] [--kind idea|task|bug] [--status inbox|queued] [--priority now|next|later] [--project slug] [--note "..."]
   node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox|queued> [--note "..."]
 `;
 }
@@ -124,6 +125,34 @@ function main() {
     const { stores } = parseBackupPayload(remote.text);
     console.log(formatTaskList(stores.tasks, stores.projects, { status, project, kind }));
     return;
+  }
+
+  if (command === "add") {
+    const title = positionals.join(" ").trim();
+    if (!title) {
+      throw new Error("Usage: node scripts/shiori-bridge.mjs add \"<title>\" [--notes \"...\"] [--kind idea|task|bug] [--status inbox|queued] [--priority now|next|later] [--project slug]");
+    }
+    const opts = {
+      notes: typeof flags.notes === "string" ? flags.notes : "",
+      kind: typeof flags.kind === "string" ? flags.kind : "idea",
+      status: typeof flags.status === "string" ? flags.status : "inbox",
+      priority: typeof flags.priority === "string" ? flags.priority : "next",
+      project: typeof flags.project === "string" ? flags.project : "general",
+      agentNote: typeof flags.note === "string" ? flags.note : "",
+    };
+    for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+      const remote = fetchRemoteViaGh(repo, filePath);
+      if (!remote) throw new Error(`No ${filePath} found in ${repo}. Sync from the shiori app first.`);
+      const { stores } = parseBackupPayload(remote.text);
+      const { task, backup } = applyTaskAdd(stores, title, { ...opts, now: new Date() });
+      const text = JSON.stringify(backup, null, 2);
+      const res = putRemoteViaGh(repo, filePath, text, remote.sha, `shiori agent add ${task.id} (${task.status})`);
+      if (!res.conflict) {
+        console.log(`Added ${task.id} [${task.status} · ${task.kind} · ${task.project}] ${task.title}`);
+        return;
+      }
+    }
+    throw new Error("GitHub kept reporting a conflict after 3 attempts. Try again.");
   }
 
   if (command === "update") {

@@ -4,7 +4,7 @@ import { buildBackup } from "../backup.js";
 import { DEFAULT_PROJECTS, createTask } from "../tasks.js";
 import {
   parseCliArgs, parseBackupPayload, formatInboxMarkdown,
-  formatTaskList, applyTaskUpdate, summarizePull, validateListFlags,
+  formatTaskList, applyTaskAdd, applyTaskUpdate, summarizePull, validateListFlags,
 } from "../scripts/bridge-lib.mjs";
 
 const T0 = new Date("2026-03-01T08:00:00.000Z");
@@ -99,4 +99,31 @@ test("summarizePull and validateListFlags work as expected", () => {
   assert.doesNotThrow(() => validateListFlags({ status: "queued", kind: "bug" }));
   assert.throws(() => validateListFlags({ status: "nope" }), /Invalid --status/);
   assert.throws(() => validateListFlags({ kind: "nope" }), /Invalid --kind/);
+});
+
+test("applyTaskAdd creates a normalized task with editedAt and validates fields", () => {
+  const stores = sampleStores();
+  const res = applyTaskAdd(stores, "Audit CSP headers", {
+    notes: "Check personal site",
+    kind: "task",
+    status: "queued",
+    priority: "now",
+    project: "website",
+    agentNote: "Added by brain",
+    now: T2,
+  });
+  assert.match(res.task.id, /^t_/);
+  assert.equal(res.task.title, "Audit CSP headers");
+  assert.equal(res.task.status, "queued");
+  assert.equal(res.task.priority, "now");
+  assert.equal(res.task.project, "website");
+  assert.equal(res.task.agentNote, "Added by brain");
+  assert.equal(res.task.editedAt, T2.toISOString());
+  assert.equal(res.stores.tasks.length, 5);
+  assert.equal(res.backup.app, "shiori");
+
+  assert.throws(() => applyTaskAdd(stores, ""), /Title is required/);
+  assert.throws(() => applyTaskAdd(stores, "x", { kind: "weird" }), /Invalid kind/);
+  assert.throws(() => applyTaskAdd(stores, "x", { status: "shipped" }), /Invalid status/);
+  assert.throws(() => applyTaskAdd(stores, "x", { priority: "asap" }), /Invalid priority/);
 });

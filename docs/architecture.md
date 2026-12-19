@@ -33,8 +33,8 @@ ai-radar (a separate private project on the Mac) publishes each morning's AI new
 
 | File | Responsibility |
 | --- | --- |
-| `scripts/bridge-lib.mjs` | Pure CLI arg parsing, payload validation, `INBOX.md` Markdown digest formatting, CLI list formatting, and task status/`agentNote` updates. |
-| `scripts/shiori-bridge.mjs` | Zero-dependency Node CLI calling `gh api` against `syoon291/shiori-data` (`app/tasks.json`) for `pull`, `list`, and `update` (with 3-attempt SHA conflict retry). |
+| `scripts/bridge-lib.mjs` | Pure CLI arg parsing, payload validation, `INBOX.md` Markdown digest formatting, CLI list formatting, task creation (`applyTaskAdd`), and task status/`agentNote` updates. |
+| `scripts/shiori-bridge.mjs` | Zero-dependency Node CLI calling `gh api` against `syoon291/shiori-data` (`app/tasks.json`) for `pull`, `list`, `add`, and `update` (with 3-attempt SHA conflict retry). |
 
 ## Verification & Deployment
 
