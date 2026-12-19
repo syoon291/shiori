@@ -50,9 +50,11 @@ async function updateBadges(tasks) {
 }
 
 let renderSeq = 0;
+let lastRenderedTab = null;
 async function render() {
   const seq = ++renderSeq;
   const tab = currentTab();
+  const switchedTab = lastRenderedTab !== null && lastRenderedTab !== tab;
   document.title = `${TAB_TITLES[tab]} · shiori`;
   for (const b of document.querySelectorAll(".tabs button")) {
     const on = b.dataset.tab === tab;
@@ -70,12 +72,23 @@ async function render() {
   catch (e) { html = `<div class="card warn-card" role="alert"><strong>Something went wrong.</strong> <span class="small">${esc(e.message)}</span></div>`; }
   if (seq !== renderSeq) return;
 
-  const active = view.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-  view.innerHTML = banner + html;
-  const again = active && view.querySelector(active);
-  if (again && !again.disabled) again.focus({ preventScroll: true });
-  else if (active) view.focus({ preventScroll: true });
-  restoreFocus(view);
+  const commit = () => {
+    const active = view.contains(document.activeElement) ? focusKey(document.activeElement) : null;
+    view.innerHTML = banner + html;
+    const again = active && view.querySelector(active);
+    if (again && !again.disabled) again.focus({ preventScroll: true });
+    else if (active) view.focus({ preventScroll: true });
+    restoreFocus(view);
+  };
+  const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (switchedTab && typeof document.startViewTransition === "function" && !reducedMotion) {
+    const vt = document.startViewTransition(commit);
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {});
+  } else {
+    commit();
+  }
+  lastRenderedTab = tab;
   if (tasksPromise) {
     tasksPromise.then((tasks) => { if (seq === renderSeq) updateBadges(tasks); }).catch(() => {});
   }

@@ -112,12 +112,54 @@ export function initPanel() {
   });
   d.addEventListener("click", (e) => { if (e.target === d) closePanel(); });
   d.addEventListener("close", () => {
+    d.classList.remove("dragging");
+    d.style.transform = "";
     handlers.close?.();
     handlers = {};
     const op = opener;
     opener = null;
     setTimeout(() => returnFocus(op), 0);
   });
+
+  // Drag-down-to-dismiss on the mobile bottom sheet (grabber or top of scrolled sheet).
+  let drag = null;
+  d.addEventListener("touchstart", (e) => {
+    if (!d.open || e.touches.length !== 1) return;
+    const onGrabber = Boolean(e.target.closest(".sheet-grabber-wrap"));
+    if (!onGrabber && p.scrollTop > 0) return;
+    const t = e.touches[0];
+    drag = { y0: t.clientY, dy: 0, t0: Date.now(), active: onGrabber };
+  }, { passive: true });
+  d.addEventListener("touchmove", (e) => {
+    if (!drag || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - drag.y0;
+    if (!drag.active) {
+      if (dy < 10) { if (dy < -6) drag = null; return; }
+      if (p.scrollTop > 0) { drag = null; return; }
+      drag.active = true;
+    }
+    if (dy <= 0) { d.style.transform = ""; return; }
+    drag.dy = dy;
+    d.classList.add("dragging");
+    d.style.transform = `translateY(${Math.round(dy)}px)`;
+    e.preventDefault();
+  }, { passive: false });
+  const endDrag = () => {
+    if (!drag) return;
+    const s = drag;
+    drag = null;
+    d.classList.remove("dragging");
+    const elapsed = Math.max(1, Date.now() - s.t0);
+    const velocity = s.dy / elapsed;
+    if (s.active && (s.dy > 96 || (s.dy > 42 && velocity > 0.45))) {
+      d.style.transform = "";
+      closePanel();
+    } else {
+      d.style.transform = "";
+    }
+  };
+  d.addEventListener("touchend", endDrag, { passive: true });
+  d.addEventListener("touchcancel", endDrag, { passive: true });
 }
 
 export const closeBtn = `<button type="button" class="icon-btn" data-act="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
