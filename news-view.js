@@ -69,7 +69,8 @@ function itemMarkup(item, saved) {
         ${sources ? `<span>${esc(sources)}</span>` : ""}
         ${item.discussion ? `<a class="news-disc" href="${esc(item.discussion)}" target="_blank" rel="noopener noreferrer">Discussion<span class="visually-hidden"> of ${esc(item.title)}</span></a>` : ""}
       </p>
-      ${item.why ? `<p class="news-why">${esc(item.why)}</p>` : ""}
+      ${item.plain ? `<p class="news-plain"><span class="news-label">In plain English</span>${esc(item.plain)}</p>` : ""}
+      ${item.why ? `<p class="news-why">${item.plain ? `<span class="news-label why">Why it matters</span>` : ""}${esc(item.why)}</p>` : ""}
       <div class="news-acts">
         ${isSaved
           ? `<span class="news-saved">Saved to Inbox</span>`

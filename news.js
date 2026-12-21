@@ -49,6 +49,7 @@ function normalizeItem(raw) {
     discussion: safeUrl(raw.discussion) || null,
     category: str(raw.category, 60) || "Other",
     score,
+    plain: str(raw.plain, 600),
     why: str(raw.why, 600),
     tryIt: raw.try_it === true,
     published: str(raw.published, 40) || null,
@@ -109,7 +110,7 @@ export function formatScore(score) {
 // why it matters, the link and where it came from in the notes.
 export function newsTaskInput(item, day) {
   const meta = [`AI radar ${day || ""}`.trim(), item.source, formatScore(item.score)].filter(Boolean).join(" · ");
-  const notes = [item.why, item.url, item.discussion ? `Discussion: ${item.discussion}` : "", meta].filter(Boolean).join("\n");
+  const notes = [item.plain, item.why, item.url, item.discussion ? `Discussion: ${item.discussion}` : "", meta].filter(Boolean).join("\n");
   return { title: item.title, notes, kind: "idea", status: "inbox", priority: "next", project: "general" };
 }
 

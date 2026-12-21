@@ -27,6 +27,17 @@ let recognition = null;
 let listening = false;
 let voiceMsg = "";
 
+export function autoGrow(el) {
+  if (!el || el.tagName !== "TEXTAREA") return;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+}
+
+export function syncCaptureSizing(root = document) {
+  const el = root.querySelector("#capture-title");
+  if (el) autoGrow(el);
+}
+
 const SpeechRec = () => globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition || null;
 
 export function stopVoice() {
@@ -56,7 +67,7 @@ export async function inboxView(tasksPromise) {
       <form class="capture-form" data-form="quick-capture">
         <div class="capture-row">
           <label class="visually-hidden" for="capture-title">Title</label>
-          <input id="capture-title" type="text" name="title" value="${esc(draft.title)}" placeholder="Capture a thought, bug, or task…" autocomplete="off" required>
+          <textarea id="capture-title" name="title" rows="2" placeholder="Capture a thought, bug, or task…" autocomplete="off" required>${esc(draft.title)}</textarea>
           ${hasSpeech ? `<button type="button" class="icon-btn mic" data-act="voice-toggle" aria-label="${listening ? "Stop dictation" : "Dictate title"}" aria-pressed="${listening}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>` : ""}
         </div>
         ${voiceMsg ? `<p id="voice-msg" class="hint" role="status">${esc(voiceMsg)}</p>` : ""}
@@ -110,7 +121,10 @@ export async function inboxView(tasksPromise) {
 export function handleInboxInput(e) {
   const form = e.target.closest('form[data-form="quick-capture"]');
   if (!form) return false;
-  if (e.target.name === "title") draft.title = e.target.value;
+  if (e.target.name === "title") {
+    draft.title = e.target.value;
+    autoGrow(e.target);
+  }
   if (e.target.name === "notes") draft.notes = e.target.value;
   if (e.target.name === "project") draft.project = e.target.value;
   if (e.target.name === "priority") draft.priority = e.target.value;
@@ -165,7 +179,10 @@ function toggleVoice() {
     if (text) {
       draft.title = text;
       const input = document.getElementById("capture-title");
-      if (input) input.value = text;
+      if (input) {
+        input.value = text;
+        autoGrow(input);
+      }
     }
   };
   rec.onerror = (ev) => {

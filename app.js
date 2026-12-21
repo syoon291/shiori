@@ -5,7 +5,7 @@ import * as db from "./db.js";
 import { esc, $, initPanel, initUndoBar, focusKey, restoreFocus, singleFlight } from "./ui.js";
 import { initContrast } from "./contrast.js";
 import { setTaskSheetRerender, openTaskSheet, deleteTaskWithUndo, setTaskStatus, bindSwipeDelete } from "./task-sheet.js";
-import { inboxView, handleInboxClick, handleInboxInput, handleInboxSubmit, setInboxRerender, stopVoice } from "./inbox-view.js";
+import { inboxView, handleInboxClick, handleInboxInput, handleInboxSubmit, setInboxRerender, stopVoice, syncCaptureSizing } from "./inbox-view.js";
 import { queueView, handleQueueClick, setQueueRerender } from "./queue-view.js";
 import { savedView, handleSavedClick, handleSavedInput, setSavedRerender } from "./saved-view.js";
 import { newsView, handleNewsClick, handleNewsChange, setNewsRerender } from "./news-view.js";
@@ -75,6 +75,7 @@ async function render() {
   const commit = () => {
     const active = view.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     view.innerHTML = banner + html;
+    syncCaptureSizing(view);
     const again = active && view.querySelector(active);
     if (again && !again.disabled) again.focus({ preventScroll: true });
     else if (active) view.focus({ preventScroll: true });
@@ -130,6 +131,16 @@ view.addEventListener("click", (e) => {
 view.addEventListener("input", (e) => {
   if (handleInboxInput(e)) return;
   handleSavedInput(e).catch((err) => alert(`That did not work: ${err.message}`));
+});
+
+view.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && e.target?.id === "capture-title") {
+    const form = e.target.closest('form[data-form="quick-capture"]');
+    if (form) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  }
 });
 
 view.addEventListener("change", (e) => {

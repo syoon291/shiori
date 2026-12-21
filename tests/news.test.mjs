@@ -109,6 +109,13 @@ test("Save to Inbox creates a normal Inbox idea through createTask and the store
 });
 
 test("newsTaskInput leaves out what the item does not have", () => {
-  const input = newsTaskInput({ title: "T", url: "https://example.com/", source: "", score: null, why: "", discussion: null }, "");
+  const input = newsTaskInput({ title: "T", url: "https://example.com/", source: "", score: null, plain: "", why: "", discussion: null }, "");
   assert.equal(input.notes, "https://example.com/\nAI radar");
+});
+
+test("parseFeed and newsTaskInput preserve plain-English descriptions", () => {
+  const { feed } = parseFeed(feedText([item({ plain: "A simple explanation in everyday words." })]));
+  assert.equal(feed.items[0].plain, "A simple explanation in everyday words.");
+  const input = newsTaskInput(feed.items[0], feed.date);
+  assert.ok(input.notes.startsWith("A simple explanation in everyday words.\nWhy it matters.\n"));
 });

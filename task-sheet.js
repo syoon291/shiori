@@ -101,7 +101,7 @@ export async function openTaskSheet(taskId) {
     <form class="form" data-form="edit-task">
       <label class="field">
         <span>Title</span>
-        <input type="text" name="title" value="${esc(t.title)}" required autocomplete="off" autofocus>
+        <textarea name="title" rows="2" required autocomplete="off" autofocus>${esc(t.title)}</textarea>
       </label>
       <label class="field">
         <span>Notes</span>
