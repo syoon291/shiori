@@ -4,9 +4,9 @@
 // offline, and refreshed on open (at most every few minutes) or with Refresh.
 // "Save to Inbox" turns an item into a normal task that syncs like any other.
 import * as db from "./db.js";
-import { esc, announce } from "./ui.js";
+import { esc, announce, openPanel, closePanel, closeBtn } from "./ui.js";
 import { fetchRadar, listRadarDays } from "./sync.js";
-import { parseFeed, groupFeed, formatScore, savedUrls, saveNewsItem, TRY_IT } from "./news.js";
+import { parseFeed, groupFeed, formatScore, hostLabel, savedUrls, saveNewsItem, TRY_IT } from "./news.js";
 
 const REFRESH_MS = 5 * 60 * 1000;
 const cacheKey = (day) => `newsFeed:${day}`;
@@ -57,26 +57,77 @@ async function refresh(which, { force = false } = {}) {
   return null;
 }
 
+function shortOverview(item) {
+  if (item.plain) return { label: "In plain English", text: item.plain, showWhy: Boolean(item.why) };
+  if (item.summary) return { label: "Quick summary", text: item.summary, showWhy: Boolean(item.why) };
+  if (item.why) return { label: "Quick summary", text: item.why, showWhy: false };
+  return { label: "", text: "", showWhy: false };
+}
+
 function itemMarkup(item, saved) {
   const score = formatScore(item.score);
   const sources = [item.source, ...item.also].filter(Boolean).join(", ");
+  const host = hostLabel(item.url);
   const isSaved = saved.has(item.url);
+  const brief = shortOverview(item);
   return `
     <li class="news-item">
-      <a class="news-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
-      <p class="news-meta">
-        ${score ? `<span class="news-score"><span class="visually-hidden">Score </span>${esc(score)}</span>` : ""}
-        ${sources ? `<span>${esc(sources)}</span>` : ""}
-        ${item.discussion ? `<a class="news-disc" href="${esc(item.discussion)}" target="_blank" rel="noopener noreferrer">Discussion<span class="visually-hidden"> of ${esc(item.title)}</span></a>` : ""}
-      </p>
-      ${item.plain ? `<p class="news-plain"><span class="news-label">In plain English</span>${esc(item.plain)}</p>` : ""}
-      ${item.why ? `<p class="news-why">${item.plain ? `<span class="news-label why">Why it matters</span>` : ""}${esc(item.why)}</p>` : ""}
+      <button type="button" class="news-main" data-act="news-detail" data-url="${esc(item.url)}">
+        <span class="news-meta">
+          ${score ? `<span class="news-score"><span class="visually-hidden">Score </span>${esc(score)}</span>` : ""}
+          ${sources ? `<span>${esc(sources)}</span>` : ""}
+          ${host ? `<span class="news-host">${esc(host)}</span>` : ""}
+        </span>
+        <span class="news-title">${esc(item.title)}</span>
+        ${brief.text ? `<span class="news-plain"><span class="news-label">${esc(brief.label)}</span>${esc(brief.text)}</span>` : ""}
+        ${brief.showWhy ? `<span class="news-why"><span class="news-label why">Why it matters</span>${esc(item.why)}</span>` : ""}
+      </button>
       <div class="news-acts">
+        <a class="mini-btn accent" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" aria-label="Read ${esc(item.title)}">Read article ↗</a>
         ${isSaved
           ? `<span class="news-saved">Saved to Inbox</span>`
           : `<button type="button" class="mini-btn" data-act="news-save" data-url="${esc(item.url)}" aria-label="Save ${esc(item.title)} to Inbox">Save to Inbox</button>`}
       </div>
     </li>`;
+}
+
+function openNewsDetail(item, isSaved) {
+  const score = formatScore(item.score);
+  const sources = [item.source, ...item.also].filter(Boolean).join(", ");
+  const host = hostLabel(item.url);
+  const brief = shortOverview(item);
+  const showExcerpt = Boolean(item.summary && item.summary !== brief.text);
+  const metaParts = [score, item.category, sources, item.published ? fmtTime(item.published) : ""].filter(Boolean);
+
+  openPanel(`
+    <div class="sheet-head">
+      <h2 id="panel-title">AI News</h2>
+      ${closeBtn}
+    </div>
+    <div class="news-sheet stack">
+      ${metaParts.length ? `<p class="news-meta">${metaParts.map((m, idx) => idx === 0 && score ? `<span class="news-score">${esc(m)}</span>` : `<span>${esc(m)}</span>`).join("")}</p>` : ""}
+      <h3 class="news-sheet-title">${esc(item.title)}</h3>
+      ${brief.text ? `<div class="news-plain"><span class="news-label">${esc(brief.label)}</span>${esc(brief.text)}</div>` : ""}
+      ${brief.showWhy ? `<div class="news-why"><span class="news-label why">Why it matters</span>${esc(item.why)}</div>` : ""}
+      ${showExcerpt ? `<div class="news-why"><span class="news-label">From the source</span>${esc(item.summary)}</div>` : ""}
+      <p class="hint news-sheet-url">${esc(host ? `${host} · ${item.url}` : item.url)}</p>
+      <div class="stack">
+        <a class="btn" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Read full article ↗</a>
+        ${item.discussion ? `<a class="btn ghost" href="${esc(item.discussion)}" target="_blank" rel="noopener noreferrer">Read discussion ↗</a>` : ""}
+        ${isSaved
+          ? `<span class="news-saved news-sheet-saved">Saved to Inbox</span>`
+          : `<button type="button" class="btn ghost" data-act="sheet-news-save">Save to Inbox</button>`}
+      </div>
+    </div>`, {
+    click: async (act) => {
+      if (act === "sheet-news-save") {
+        const task = await saveNewsItem(item, shown?.date || "", db.put);
+        closePanel();
+        await rerender();
+        announce(`Saved "${task.title}" to Inbox.`);
+      }
+    },
+  });
 }
 
 function sectionMarkup(id, title, items, saved, extra = "") {
@@ -171,6 +222,13 @@ export async function handleNewsClick(act, el) {
     await rerender();
     await p;
     if (!note.msg) announce("AI news refreshed.");
+    return true;
+  }
+  if (act === "news-detail") {
+    const item = shown?.items.find((i) => i.url === el.dataset.url);
+    if (!item) return true;
+    const tasks = await db.getAll("tasks");
+    openNewsDetail(item, savedUrls(tasks).has(item.url));
     return true;
   }
   if (act === "news-save") {

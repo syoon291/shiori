@@ -6,8 +6,8 @@ import { KEY_PATHS } from "../db.js";
 import {
   STATUSES, KINDS, PRIORITIES,
   KIND_LABELS, PRIORITY_LABELS, STATUS_LABELS,
-  createTask, normalizeTask, normalizeKind, normalizePriority, normalizeStatus,
-  queueTasks, inboxTasks, filterTasks, projectName, updateTask,
+  createTask, normalizeTask, normalizeKind, normalizePriority, normalizeStatus, normalizeSnooze,
+  queueTasks, inboxTasks, doneTasks, splitSnoozed, isSnoozed, filterTasks, projectName, updateTask,
 } from "../tasks.js";
 
 export const DEFAULT_REPO = "syoon291/shiori-data";
@@ -79,19 +79,18 @@ export function formatInboxMarkdown(stores, { now = new Date() } = {}) {
   const tasks = (stores?.tasks ?? []).map(normalizeTask);
   const projects = stores?.projects ?? [];
 
-  const queuedAll = queueTasks(tasks);
-  const inProgress = queuedAll.filter((t) => t.status === "in_progress");
-  const ready = queuedAll.filter((t) => t.status === "queued");
-  const inbox = inboxTasks(tasks);
-  const done = tasks
-    .filter((t) => t.status === "done")
-    .sort((a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt))
-    .slice(0, 10);
+  const { active: queuedActive, snoozed: queuedSnoozed } = splitSnoozed(queueTasks(tasks), now);
+  const inProgress = queuedActive.filter((t) => t.status === "in_progress");
+  const ready = queuedActive.filter((t) => t.status === "queued");
+  const { active: inbox, snoozed: inboxSnoozed } = splitSnoozed(inboxTasks(tasks), now);
+  const snoozedAll = [...queuedSnoozed, ...inboxSnoozed];
+  const allDone = doneTasks(tasks);
+  const done = allDone.slice(0, 10);
 
   const lines = [
     "# Shiori Agent Inbox",
     "",
-    `Pulled: ${now.toISOString()} · In progress: ${inProgress.length} · Queued: ${ready.length} · Inbox: ${inbox.length} · Done: ${tasks.filter((t) => t.status === "done").length}`,
+    `Pulled: ${now.toISOString()} · In progress: ${inProgress.length} · Queued: ${ready.length} · Inbox: ${inbox.length} · Done: ${allDone.length}${snoozedAll.length ? ` · Snoozed: ${snoozedAll.length}` : ""}`,
   ];
 
   if (inProgress.length) {
@@ -126,6 +125,14 @@ export function formatInboxMarkdown(stores, { now = new Date() } = {}) {
     }
   }
 
+  if (snoozedAll.length) {
+    lines.push("", "## Snoozed", "");
+    for (const t of snoozedAll) {
+      const proj = projectName(projects, t.project);
+      lines.push(`- [until ${t.snoozedUntil}] ${t.title} (\`${t.id}\` · ${STATUS_LABELS[t.status]} · ${proj})`);
+    }
+  }
+
   if (done.length) {
     lines.push("", "## Recently Completed", "");
     for (const t of done) {
@@ -138,14 +145,14 @@ export function formatInboxMarkdown(stores, { now = new Date() } = {}) {
     "",
     "---",
     "Update a task back to phone:",
-    "`node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox> --note \"...\"`",
+    "`node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox> --note \"...\" [--snooze YYYY-MM-DD|clear]`",
     ""
   );
 
   return lines.join("\n");
 }
 
-export function formatTaskList(tasks, projects = [], { status = "all", project = "all", kind = "all" } = {}) {
+export function formatTaskList(tasks, projects = [], { status = "all", project = "all", kind = "all", now = new Date() } = {}) {
   const normStatus = status && status !== "all" ? normalizeStatus(status) : "all";
   const normKind = kind && kind !== "all" ? normalizeKind(kind) : "all";
   let list = filterTasks(tasks.map(normalizeTask), { status: normStatus, project: project || "all", kind: normKind });
@@ -160,21 +167,33 @@ export function formatTaskList(tasks, projects = [], { status = "all", project =
     const st = STATUS_LABELS[t.status];
     const knd = KIND_LABELS[t.kind];
     const proj = projectName(projects, t.project);
-    lines.push(`${t.id}  [${pri}]  (${st} · ${knd} · ${proj})  ${t.title}`);
+    const snoozeTag = isSnoozed(t, now) ? ` · Snoozed until ${t.snoozedUntil}` : "";
+    lines.push(`${t.id}  [${pri}]  (${st} · ${knd} · ${proj}${snoozeTag})  ${t.title}`);
     if (t.notes) lines.push(`    Notes: ${t.notes.replace(/\s*\r?\n\s*/g, " / ")}`);
     if (t.agentNote) lines.push(`    Agent: ${t.agentNote}`);
   }
   return lines.join("\n");
 }
 
-export function applyTaskUpdate(stores, idQuery, { status, note, now = new Date() } = {}) {
+export function applyTaskUpdate(stores, idQuery, { status, note, snooze, now = new Date() } = {}) {
   const q = String(idQuery || "").trim();
   if (!q) throw new Error("Task id is required.");
   if (status !== undefined && !STATUSES.includes(status)) {
     throw new Error(`Invalid status "${status}". Expected one of: ${STATUSES.join(", ")}.`);
   }
-  if (status === undefined && note === undefined) {
-    throw new Error("Provide --status and/or --note to update a task.");
+  let nextSnooze;
+  if (snooze !== undefined) {
+    const raw = String(snooze).trim().toLowerCase();
+    if (raw === "" || raw === "clear" || raw === "none" || raw === "off") {
+      nextSnooze = "";
+    } else {
+      const normalized = normalizeSnooze(snooze);
+      if (!normalized) throw new Error(`Invalid snooze "${snooze}". Expected YYYY-MM-DD or "clear".`);
+      nextSnooze = normalized;
+    }
+  }
+  if (status === undefined && note === undefined && snooze === undefined) {
+    throw new Error("Provide --status, --note, and/or --snooze to update a task.");
   }
 
   const tasks = stores?.tasks ?? [];
@@ -187,8 +206,12 @@ export function applyTaskUpdate(stores, idQuery, { status, note, now = new Date(
 
   const target = matches[0];
   const patch = {};
-  if (status !== undefined) patch.status = status;
+  if (status !== undefined) {
+    patch.status = status;
+    if (status === "done" && nextSnooze === undefined) patch.snoozedUntil = "";
+  }
   if (note !== undefined) patch.agentNote = String(note);
+  if (nextSnooze !== undefined) patch.snoozedUntil = nextSnooze;
 
   const updated = {
     ...updateTask(target, patch, now),

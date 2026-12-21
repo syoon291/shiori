@@ -1,8 +1,8 @@
-// Queue tab: items with status "in_progress" and "queued" ("Ready for Agent"),
-// grouped and sorted by priority (now -> next -> later) then newest, with a
-// sync status banner and a one-tap "Copy Agent Brief" button.
+// Queue tab: switches between Active ("in_progress" + "queued") and a
+// dedicated Finished ("done") list, with project filtering, Snoozed fold,
+// GitHub sync banner, and one-tap "Copy Agent Brief".
 import * as db from "./db.js";
-import { queueTasks, splitSnoozed, formatAgentBrief, projectName } from "./tasks.js";
+import { queueTasks, doneTasks, splitSnoozed, formatAgentBrief, projectName } from "./tasks.js";
 import { esc, announce, openPanel, closeBtn } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
@@ -10,6 +10,7 @@ import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
 let rerender = () => {};
 export function setQueueRerender(fn) { rerender = fn; }
 
+let queueTab = "active";
 let projectFilter = "all";
 let copyNote = "";
 let copyTimer = null;
@@ -28,13 +29,18 @@ export async function queueView(tasksPromise) {
   ]);
 
   const allQueued = queueTasks(tasks);
-  const activeProjectIds = [...new Set(allQueued.map((t) => t.project))];
+  const allActiveCount = splitSnoozed(allQueued).active.length;
+  const allDone = doneTasks(tasks);
+  const showingFinished = queueTab === "finished";
+
+  const scopeItems = showingFinished ? allDone : allQueued;
+  const activeProjectIds = [...new Set(scopeItems.map((t) => t.project))];
   if (projectFilter !== "all" && !activeProjectIds.includes(projectFilter)) projectFilter = "all";
 
-  const filtered = projectFilter === "all" ? allQueued : allQueued.filter((t) => t.project === projectFilter);
-  const { active: visible, snoozed } = splitSnoozed(filtered);
-  const inProgress = visible.filter((t) => t.status === "in_progress");
-  const ready = visible.filter((t) => t.status === "queued");
+  const filtered = projectFilter === "all" ? scopeItems : scopeItems.filter((t) => t.project === projectFilter);
+  const { active: visible, snoozed } = showingFinished ? { active: filtered, snoozed: [] } : splitSnoozed(filtered);
+  const inProgress = showingFinished ? [] : visible.filter((t) => t.status === "in_progress");
+  const ready = showingFinished ? [] : visible.filter((t) => t.status === "queued");
   const busy = isSyncBusy();
 
   const syncBanner = token ? `
@@ -53,24 +59,52 @@ export async function queueView(tasksPromise) {
       <a class="pill-action" href="#sync">Set up</a>
     </div>`;
 
+  const subTabs = `
+    <div class="seg-tabs" role="tablist" aria-label="Queue view">
+      <button type="button" role="tab" data-act="queue-tab" data-v="active" aria-selected="${!showingFinished}">Active <span class="seg-count">${allActiveCount}</span></button>
+      <button type="button" role="tab" data-act="queue-tab" data-v="finished" aria-selected="${showingFinished}">Finished <span class="seg-count">${allDone.length}</span></button>
+    </div>`;
+
+  const projectChips = activeProjectIds.length > 1 ? `
+    <div class="chip-row" role="group" aria-label="${showingFinished ? "Filter finished items by project" : "Filter queue by project"}">
+      <button type="button" class="chip" data-act="queue-proj" data-v="all" aria-pressed="${projectFilter === "all"}">All (${scopeItems.length})</button>
+      ${activeProjectIds.map((pid) => {
+        const n = scopeItems.filter((t) => t.project === pid).length;
+        return `<button type="button" class="chip" data-act="queue-proj" data-v="${esc(pid)}" aria-pressed="${projectFilter === pid}">${esc(projectName(projects, pid))} (${n})</button>`;
+      }).join("")}
+    </div>` : "";
+
+  if (showingFinished) {
+    return `
+      <div class="section-head top-head">
+        <h2>Finished</h2>
+        <span class="count-pill">${visible.length}</span>
+      </div>
+      ${subTabs}
+      ${projectChips}
+      ${visible.length ? `
+        <ul class="task-list">
+          ${visible.map((t) => renderTaskRow(t, projects, { mode: "done" })).join("")}
+        </ul>
+        <p class="hint list-tip">Completed items move here automatically. Tap an item for notes, tap Reopen to send back to Inbox, or swipe left to delete.</p>` : `
+        <div class="card empty">
+          <p><strong>Nothing finished yet.</strong></p>
+          <p class="hint">When you or an agent mark a queued item Done, it clears out of Active and lands here.</p>
+        </div>`}`;
+  }
+
   return `
     <div class="section-head top-head">
       <h2>Agent Queue</h2>
       <span class="count-pill">${visible.length}</span>
     </div>
+    ${subTabs}
     ${syncBanner}
     <div class="queue-tools">
       <button type="button" class="btn" data-act="copy-brief"${visible.length ? "" : " disabled"}>Copy Agent Brief${projectFilter !== "all" ? ` (${esc(projectName(projects, projectFilter))})` : ""}</button>
       ${copyNote ? `<p class="msg good" role="status">${esc(copyNote)}</p>` : ""}
     </div>
-    ${activeProjectIds.length > 1 ? `
-      <div class="chip-row" role="group" aria-label="Filter queue by project">
-        <button type="button" class="chip" data-act="queue-proj" data-v="all" aria-pressed="${projectFilter === "all"}">All (${allQueued.length})</button>
-        ${activeProjectIds.map((pid) => {
-          const n = allQueued.filter((t) => t.project === pid).length;
-          return `<button type="button" class="chip" data-act="queue-proj" data-v="${esc(pid)}" aria-pressed="${projectFilter === pid}">${esc(projectName(projects, pid))} (${n})</button>`;
-        }).join("")}
-      </div>` : ""}
+    ${projectChips}
     ${inProgress.length ? `
       <h3>In progress</h3>
       <ul class="task-list">
@@ -83,7 +117,7 @@ export async function queueView(tasksPromise) {
       </ul>` : ""}
     ${!visible.length ? `
       <div class="card empty">
-        <p><strong>${snoozed.length ? "Nothing active right now." : "Queue is empty."}</strong></p>
+        <p><strong>${snoozed.length ? "Queue is clear for now." : "Queue is clear."}</strong></p>
         <p class="hint">${snoozed.length ? `${snoozed.length} item${snoozed.length === 1 ? "" : "s"} snoozed below until ready.` : "Tap <strong>Queue for Agent</strong> when capturing or promote an item from Inbox to send it here."}</p>
         <a class="btn ghost" href="#inbox">Go to Inbox</a>
       </div>` : ""}
@@ -127,6 +161,15 @@ async function copyBrief() {
 }
 
 export async function handleQueueClick(act, el) {
+  if (act === "queue-tab") {
+    const next = el.dataset.v === "finished" ? "finished" : "active";
+    if (queueTab !== next) {
+      queueTab = next;
+      projectFilter = "all";
+    }
+    await rerender();
+    return true;
+  }
   if (act === "queue-proj") {
     projectFilter = el.dataset.v || "all";
     await rerender();

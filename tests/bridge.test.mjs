@@ -90,7 +90,23 @@ test("applyTaskUpdate updates by exact id or unique prefix and stamps updatedAt 
   // Invalid status fails cleanly
   assert.throws(() => applyTaskUpdate(stores, "t_beta01", { status: "shipped" }), /Invalid status/);
   // No fields fails cleanly
-  assert.throws(() => applyTaskUpdate(stores, "t_beta01", {}), /Provide --status and\/or --note/);
+  assert.throws(() => applyTaskUpdate(stores, "t_beta01", {}), /Provide --status, --note, and\/or --snooze/);
+
+  // Snooze sets and clears snoozedUntil, and marking done auto-clears snooze
+  const snoozed = applyTaskUpdate(stores, "t_alpha1", { snooze: "2026-04-01", now: T2 });
+  assert.equal(snoozed.task.snoozedUntil, "2026-04-01");
+  const woken = applyTaskUpdate(snoozed.stores, "t_alpha1", { snooze: "clear", now: T2 });
+  assert.equal(woken.task.snoozedUntil, "");
+  const doneClearsSnooze = applyTaskUpdate(snoozed.stores, "t_alpha1", { status: "done", now: T2 });
+  assert.equal(doneClearsSnooze.task.snoozedUntil, "");
+  assert.throws(() => applyTaskUpdate(stores, "t_alpha1", { snooze: "next-week" }), /Invalid snooze/);
+
+  // Snoozed items move out of Queued for Agent into Snoozed section in INBOX.md
+  const md = formatInboxMarkdown(snoozed.stores, { now: T2 });
+  assert.match(md, /Snoozed: 1/);
+  assert.match(md, /## Snoozed/);
+  assert.match(md, /\[until 2026-04-01\] Fix offline cache/);
+  assert.match(formatTaskList(snoozed.stores.tasks, snoozed.stores.projects, { status: "queued", now: T2 }), /Snoozed until 2026-04-01/);
 });
 
 test("summarizePull and validateListFlags work as expected", () => {

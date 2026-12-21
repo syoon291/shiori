@@ -5,6 +5,18 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+export function autoGrow(el, maxPx = 440) {
+  if (!el || el.tagName !== "TEXTAREA") return;
+  const limit = Number(el.dataset?.autogrowMax || maxPx) || maxPx;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, limit)}px`;
+}
+
+export function syncTextareas(root = document) {
+  if (!root?.querySelectorAll) return;
+  for (const ta of root.querySelectorAll("textarea[data-autogrow]")) autoGrow(ta);
+}
+
 let announceTimer = null;
 export function announce(text) {
   const el = document.getElementById("announcer");
@@ -74,12 +86,14 @@ export function openPanel(html, h = {}) {
   panel().innerHTML = html;
   const d = dialog();
   if (!d.open) { opener = document.activeElement; d.showModal(); }
+  syncTextareas(panel());
   panel().querySelector("[autofocus]")?.focus();
 }
 
 export function swapPanel(html, h) {
   if (h) handlers = h;
   panel().innerHTML = html;
+  syncTextareas(panel());
   panel().querySelector("[autofocus]")?.focus();
   panel().scrollTop = 0;
 }
@@ -106,7 +120,10 @@ export function initPanel() {
     const h = handlers;
     singleFlight(busyEls, e.target, () => h.submit?.(e.target, e));
   });
-  p.addEventListener("input", (e) => handlers.input?.(e));
+  p.addEventListener("input", (e) => {
+    if (e.target?.matches?.("textarea[data-autogrow]")) autoGrow(e.target);
+    handlers.input?.(e);
+  });
   p.addEventListener("change", (e) => {
     if (e.target.matches("select, input[type=radio], input[type=checkbox]")) handlers.input?.(e);
   });
@@ -126,7 +143,7 @@ export function initPanel() {
   d.addEventListener("touchstart", (e) => {
     if (!d.open || e.touches.length !== 1) return;
     const onGrabber = Boolean(e.target.closest(".sheet-grabber-wrap"));
-    if (!onGrabber && p.scrollTop > 0) return;
+    if (!onGrabber && (p.scrollTop > 0 || e.target.closest("textarea, input, select"))) return;
     const t = e.touches[0];
     drag = { y0: t.clientY, dy: 0, t0: Date.now(), active: onGrabber };
   }, { passive: true });

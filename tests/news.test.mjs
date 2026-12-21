@@ -1,7 +1,7 @@
 // The News tab's feed parsing, grouping and Save to Inbox. Made-up feed data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseFeed, groupFeed, formatScore, newsTaskInput, savedUrls, saveNewsItem, safeUrl, TRY_IT } from "../news.js";
+import { parseFeed, groupFeed, formatScore, hostLabel, newsTaskInput, savedUrls, saveNewsItem, safeUrl, TRY_IT } from "../news.js";
 
 const item = (over = {}) => ({
   title: "Example item",
@@ -113,9 +113,17 @@ test("newsTaskInput leaves out what the item does not have", () => {
   assert.equal(input.notes, "https://example.com/\nAI radar");
 });
 
-test("parseFeed and newsTaskInput preserve plain-English descriptions", () => {
-  const { feed } = parseFeed(feedText([item({ plain: "A simple explanation in everyday words." })]));
+test("parseFeed and newsTaskInput preserve plain-English descriptions and source summaries", () => {
+  const { feed } = parseFeed(feedText([
+    item({ plain: "A simple explanation in everyday words.", summary: "Raw RSS excerpt." }),
+    item({ url: "https://www.example.com/b", plain: "", summary: "Fallback excerpt.", why: "Why it matters." }),
+  ]));
   assert.equal(feed.items[0].plain, "A simple explanation in everyday words.");
+  assert.equal(feed.items[0].summary, "Raw RSS excerpt.");
+  assert.equal(hostLabel("https://www.example.com/b"), "example.com");
+  assert.equal(hostLabel("not-a-url"), "");
   const input = newsTaskInput(feed.items[0], feed.date);
   assert.ok(input.notes.startsWith("A simple explanation in everyday words.\nWhy it matters.\n"));
+  const fallback = newsTaskInput(feed.items[1], feed.date);
+  assert.ok(fallback.notes.startsWith("Fallback excerpt.\nWhy it matters.\n"));
 });

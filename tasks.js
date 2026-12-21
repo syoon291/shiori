@@ -185,6 +185,12 @@ export function inboxTasks(tasks) {
   return (tasks || []).filter((t) => normalizeStatus(t.status) === "inbox").sort(byNewest);
 }
 
+export function doneTasks(tasks) {
+  return (tasks || [])
+    .filter((t) => normalizeStatus(t.status) === "done")
+    .sort((a, b) => timeMs(b.updatedAt || b.createdAt) - timeMs(a.updatedAt || a.createdAt) || byNewest(a, b));
+}
+
 export function queueTasks(tasks) {
   return (tasks || [])
     .filter((t) => {

@@ -35,6 +35,12 @@ export function safeUrl(v) {
   } catch { return ""; }
 }
 
+export function hostLabel(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch { return ""; }
+}
+
 function normalizeItem(raw) {
   if (!raw || typeof raw !== "object") return null;
   const title = str(raw.title, 300);
@@ -51,6 +57,7 @@ function normalizeItem(raw) {
     score,
     plain: str(raw.plain, 600),
     why: str(raw.why, 600),
+    summary: str(raw.summary, 600),
     tryIt: raw.try_it === true,
     published: str(raw.published, 40) || null,
   };
@@ -110,7 +117,9 @@ export function formatScore(score) {
 // why it matters, the link and where it came from in the notes.
 export function newsTaskInput(item, day) {
   const meta = [`AI radar ${day || ""}`.trim(), item.source, formatScore(item.score)].filter(Boolean).join(" · ");
-  const notes = [item.plain, item.why, item.url, item.discussion ? `Discussion: ${item.discussion}` : "", meta].filter(Boolean).join("\n");
+  const brief = item.plain || item.summary || "";
+  const why = item.why && item.why !== brief ? item.why : "";
+  const notes = [brief, why, item.url, item.discussion ? `Discussion: ${item.discussion}` : "", meta].filter(Boolean).join("\n");
   return { title: item.title, notes, kind: "idea", status: "inbox", priority: "next", project: "general" };
 }
 

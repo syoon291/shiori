@@ -239,7 +239,9 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
   display: inline-flex; align-items: center; justify-content: center;
   min-height: 36px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: var(--bg); color: var(--ink); font-size: 13px; font-weight: 650; white-space: nowrap;
+  text-decoration: none;
 }
+.mini-btn.accent { background: var(--accent-soft); color: var(--accent-deep); border-color: transparent; font-weight: 700; }
 .mini-btn.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--line)); }
 .mini-btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 
@@ -262,12 +264,12 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
 .capture-form { display: grid; gap: 10px; }
 .capture-row { display: flex; gap: 8px; align-items: flex-start; }
 .capture-row input, .capture-row textarea {
-  flex: 1; min-width: 0; min-height: 52px; padding: 11px 12px;
+  flex: 1; min-width: 0; min-height: 112px; padding: 12px 13px;
   border: 1px solid var(--field-line); border-radius: 14px;
   background: var(--bg); color: var(--ink);
-  font-size: 16px; line-height: 1.45;
+  font-size: 16px; line-height: 1.48;
 }
-.capture-row textarea { resize: none; max-height: 40dvh; overflow-y: auto; field-sizing: content; }
+.capture-row textarea { resize: none; max-height: 55dvh; overflow-y: auto; field-sizing: content; }
 .capture-row input:focus, .capture-row textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .mic { width: 46px; height: 46px; }
 .mic[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -303,6 +305,7 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
 }
 .task-card.swiping { transition: none; }
 .task-card.is-active { box-shadow: inset 4px 0 0 var(--accent); }
+.task-card.is-finished { box-shadow: inset 4px 0 0 var(--good); }
 .task-card.is-done .task-title { text-decoration: line-through; color: var(--muted); }
 
 .task-row { display: flex; align-items: stretch; gap: 6px; }
@@ -376,6 +379,23 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
 .sync-bar-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sync-bar-info strong { font-size: 14px; }
 .queue-tools { margin-bottom: 12px; }
+
+.seg-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  padding: 4px; margin-bottom: 12px; border-radius: 14px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.seg-tabs button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); font-size: 14px; font-weight: 650;
+  transition: transform .22s var(--spring-snappy), background-color .16s ease, color .16s ease;
+}
+.seg-tabs button:active { transform: scale(.965); }
+.seg-tabs button[aria-selected="true"] {
+  background: var(--accent); color: var(--accent-ink);
+}
+.seg-count { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .88; }
 
 .saved-controls { display: grid; gap: 10px; margin-bottom: 14px; }
 .search {
@@ -494,7 +514,8 @@ dialog[open]::backdrop {
   border: 1px solid var(--field-line); border-radius: 12px;
   background: var(--bg); color: var(--ink);
 }
-.field textarea { min-height: 76px; resize: vertical; line-height: 1.45; }
+.field textarea { min-height: 108px; resize: vertical; line-height: 1.48; max-height: 55dvh; overflow-y: auto; }
+.field textarea[data-autogrow] { resize: none; field-sizing: content; }
 .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
 .seg { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -589,21 +610,31 @@ dialog[open]::backdrop {
 .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .news-item {
   background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
-  padding: 14px 16px; display: grid; gap: 7px; min-width: 0;
+  overflow: hidden; min-width: 0;
   box-shadow: var(--shadow), var(--glass-highlight);
 }
-.news-try .news-item { box-shadow: inset 4px 0 0 var(--accent); }
+.news-try .news-item { box-shadow: inset 4px 0 0 var(--accent), var(--shadow); }
+.news-main {
+  width: 100%; display: flex; flex-direction: column; gap: 7px;
+  padding: 14px 16px 12px; border: 0; background: none; text-align: left; color: var(--ink);
+}
+.news-main:active { background: var(--surface-2); }
 .news-title {
-  color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.35;
-  text-decoration: underline; text-decoration-color: var(--field-line); text-underline-offset: 3px;
+  color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.38;
   overflow-wrap: anywhere;
 }
-.news-title:visited { color: var(--muted); }
-.news-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--muted); }
+.news-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
 .news-score { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.news-host {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
+  background: var(--bg); border: 1px solid var(--line);
+  font-size: 11px; font-weight: 600; color: var(--muted); max-width: 160px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .news-disc { color: var(--task); font-weight: 600; }
 .news-plain {
-  margin: 2px 0 0; padding: 9px 11px; border-radius: 12px;
+  display: block; width: 100%;
+  margin: 1px 0 0; padding: 9px 11px; border-radius: 12px;
   background: var(--surface-2); color: var(--ink);
   font-size: 14px; line-height: 1.48; overflow-wrap: anywhere;
 }
@@ -613,10 +644,23 @@ dialog[open]::backdrop {
   color: var(--muted);
 }
 .news-label.why { color: var(--accent); }
-.news-why { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-.news-acts { display: flex; justify-content: flex-end; }
-.news-acts .mini-btn { min-height: 40px; }
-.news-saved { font-size: 13px; font-weight: 600; color: var(--good); min-height: 40px; display: inline-flex; align-items: center; }
+.news-why { display: block; margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.news-acts {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px 11px; border-top: 1px solid var(--line);
+}
+.news-acts .mini-btn { flex: 1; min-height: 40px; }
+.news-saved {
+  flex: 1; justify-content: center;
+  font-size: 13px; font-weight: 650; color: var(--good); min-height: 40px;
+  display: inline-flex; align-items: center;
+}
+.news-sheet-title {
+  margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3;
+  color: var(--ink); text-transform: none; letter-spacing: -.015em;
+}
+.news-sheet-url { overflow-wrap: anywhere; }
+.news-sheet-saved { width: 100%; }
 
 @media (max-width: 350px) {
   .capture-actions { grid-template-columns: 1fr; }
@@ -629,7 +673,7 @@ dialog[open]::backdrop {
   .sheet-grabber-wrap { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn, .icon-btn, .pill, .chip, .pill-action, .mini-btn, .tabs button, .task-card, dialog, dialog::backdrop { transition: none !important; }
-  .btn:active, .icon-btn:active, .pill:active, .chip:active, .pill-action:active, .mini-btn:active, .tabs button:active { transform: none; }
+  .btn, .icon-btn, .pill, .chip, .pill-action, .mini-btn, .seg-tabs button, .tabs button, .task-card, dialog, dialog::backdrop { transition: none !important; }
+  .btn:active, .icon-btn:active, .pill:active, .chip:active, .pill-action:active, .mini-btn:active, .seg-tabs button:active, .tabs button:active { transform: none; }
   .undo-bar, ::view-transition-old(main-view), ::view-transition-new(main-view) { animation: none !important; }
 }

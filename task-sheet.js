@@ -16,10 +16,10 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   const pName = projectName(projects, t.project);
   const rel = relativeTime(t.updatedAt || t.createdAt);
   const snoozed = isSnoozed(t);
-  const showStatus = mode === "saved" || t.status === "in_progress";
+  const showStatus = mode === "saved" || mode === "done" || t.status === "in_progress";
 
   let actions = "";
-  if (snoozed && mode !== "saved") {
+  if (snoozed && mode !== "saved" && mode !== "done") {
     actions = `
       <div class="task-side">
         <button type="button" class="pill-action ghost" data-act="task-wake" data-id="${esc(t.id)}" aria-label="Wake ${esc(t.title)}">Wake</button>
@@ -35,6 +35,11 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
         <button type="button" class="mini-btn good" data-act="task-done" data-id="${esc(t.id)}">Done</button>
         <button type="button" class="mini-btn" data-act="task-inbox" data-id="${esc(t.id)}">To Inbox</button>
       </div>`;
+  } else if (mode === "done") {
+    actions = `
+      <div class="task-side">
+        <button type="button" class="pill-action ghost" data-act="task-inbox" data-id="${esc(t.id)}" aria-label="Reopen ${esc(t.title)}">Reopen</button>
+      </div>`;
   } else if (mode === "saved") {
     if (t.status === "inbox") {
       actions = `<div class="task-side"><button type="button" class="pill-action" data-act="task-queue" data-id="${esc(t.id)}">Queue</button></div>`;
@@ -48,7 +53,7 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   return `
     <li class="task-swipe" data-task-id="${esc(t.id)}">
       <div class="swipe-bg" aria-hidden="true"><span>Delete</span></div>
-      <div class="task-card${t.status === "done" ? " is-done" : ""}${t.status === "in_progress" ? " is-active" : ""}">
+      <div class="task-card${t.status === "done" && mode !== "done" ? " is-done" : ""}${mode === "done" ? " is-finished" : ""}${t.status === "in_progress" ? " is-active" : ""}">
         <div class="task-row">
           <button type="button" class="task-main" data-act="task-edit" data-id="${esc(t.id)}">
             <span class="task-meta">
@@ -117,11 +122,11 @@ export async function openTaskSheet(taskId) {
     <form class="form" data-form="edit-task">
       <label class="field">
         <span>Title</span>
-        <textarea name="title" rows="2" required autocomplete="off" autofocus>${esc(t.title)}</textarea>
+        <textarea name="title" rows="4" data-autogrow data-autogrow-max="440" required autocomplete="off" autofocus>${esc(t.title)}</textarea>
       </label>
       <label class="field">
         <span>Notes</span>
-        <textarea name="notes" rows="4" placeholder="Context, links, repro steps, acceptance criteria…">${esc(t.notes)}</textarea>
+        <textarea name="notes" rows="4" data-autogrow data-autogrow-max="380" placeholder="Context, links, repro steps, acceptance criteria…">${esc(t.notes)}</textarea>
       </label>
       <fieldset class="seg seg-3">
         <legend>Kind</legend>
@@ -158,7 +163,7 @@ export async function openTaskSheet(taskId) {
       </div>
       <label class="field">
         <span>Agent note</span>
-        <textarea name="agentNote" rows="2" placeholder="Written by Mac agents when updated or completed">${esc(t.agentNote)}</textarea>
+        <textarea name="agentNote" rows="2" data-autogrow data-autogrow-max="240" placeholder="Written by Mac agents when updated or completed">${esc(t.agentNote)}</textarea>
       </label>
       <p class="hint">ID: <code>${esc(t.id)}</code> · Updated ${esc(relativeTime(t.updatedAt) || "just now")}</p>
       <div class="stack">

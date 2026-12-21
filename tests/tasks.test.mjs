@@ -4,7 +4,7 @@ import {
   DEFAULT_PROJECTS,
   createTask, updateTask, normalizeTask,
   slugifyProject, createProject, projectName,
-  inboxTasks, queueTasks, filterTasks,
+  inboxTasks, queueTasks, doneTasks, filterTasks,
   formatAgentBrief, relativeTime,
   isSnoozed, splitSnoozed, snoozeDate,
 } from "../tasks.js";
@@ -138,6 +138,13 @@ test("relativeTime formats recent durations concisely", () => {
   assert.equal(relativeTime("2026-03-10T11:45:00.000Z", now), "15m ago");
   assert.equal(relativeTime("2026-03-10T09:00:00.000Z", now), "3h ago");
   assert.equal(relativeTime("2026-03-08T12:00:00.000Z", now), "2d ago");
+});
+
+test("doneTasks returns only completed items sorted most recently updated first", () => {
+  const older = createTask({ id: "d1", title: "Older done", status: "done" }, T0);
+  const newer = updateTask(createTask({ id: "d2", title: "Finished later", status: "queued" }, T0), { status: "done" }, T2);
+  const queued = createTask({ id: "q1", title: "Still queued", status: "queued" }, T2);
+  assert.deepEqual(doneTasks([older, queued, newer]).map((t) => t.id), ["d2", "d1"]);
 });
 
 test("snooze hides future-dated tasks and auto-wakes them on the target date", () => {

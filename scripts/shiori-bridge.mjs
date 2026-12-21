@@ -29,7 +29,7 @@ Usage:
   node scripts/shiori-bridge.mjs pull [--out ~/.shiori] [--repo owner/repo] [--path app/tasks.json]
   node scripts/shiori-bridge.mjs list [--status queued|in_progress|inbox|done|all] [--project slug] [--kind idea|task|bug]
   node scripts/shiori-bridge.mjs add "<title>" [--notes "..."] [--kind idea|task|bug] [--status inbox|queued] [--priority now|next|later] [--project slug] [--note "..."]
-  node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox|queued> [--note "..."]
+  node scripts/shiori-bridge.mjs update <id> [--status <in_progress|done|inbox|queued>] [--note "..."] [--snooze <YYYY-MM-DD|clear>]
 `;
 }
 
@@ -159,17 +159,19 @@ function main() {
     const id = positionals[0];
     const status = typeof flags.status === "string" ? flags.status : undefined;
     const note = typeof flags.note === "string" ? flags.note : undefined;
-    if (!id) throw new Error("Usage: node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox|queued> [--note \"...\"]");
+    const snooze = typeof flags.snooze === "string" ? flags.snooze : undefined;
+    if (!id) throw new Error("Usage: node scripts/shiori-bridge.mjs update <id> [--status <in_progress|done|inbox|queued>] [--note \"...\"] [--snooze <YYYY-MM-DD|clear>]");
 
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
       const remote = fetchRemoteViaGh(repo, filePath);
       if (!remote) throw new Error(`No ${filePath} found in ${repo}.`);
       const { stores } = parseBackupPayload(remote.text);
-      const { task, backup } = applyTaskUpdate(stores, id, { status, note, now: new Date() });
+      const { task, backup } = applyTaskUpdate(stores, id, { status, note, snooze, now: new Date() });
       const text = JSON.stringify(backup, null, 2);
       const res = putRemoteViaGh(repo, filePath, text, remote.sha, `shiori agent update ${task.id} -> ${task.status}`);
       if (!res.conflict) {
-        console.log(`Updated ${task.id} (${task.title}) -> ${task.status}${task.agentNote ? ` | note: ${task.agentNote}` : ""}`);
+        const snoozeSuffix = task.snoozedUntil ? ` | snoozed until ${task.snoozedUntil}` : "";
+        console.log(`Updated ${task.id} (${task.title}) -> ${task.status}${snoozeSuffix}${task.agentNote ? ` | note: ${task.agentNote}` : ""}`);
         return;
       }
     }
