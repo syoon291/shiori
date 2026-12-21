@@ -335,6 +335,18 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
 .badge.status-queued { color: var(--accent); }
 .badge.status-done { color: var(--good); }
 .badge.status-inbox { color: var(--muted); }
+.badge.snoozed { background: var(--warn-soft); color: var(--warn); }
+
+.snooze-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.snooze-presets .mini-btn { flex: 1; min-width: 72px; }
+.snoozed-fold { margin-top: 18px; }
+.snoozed-fold summary {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 44px; padding: 8px 4px; cursor: pointer; list-style: none;
+  font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+}
+.snoozed-fold summary::-webkit-details-marker { display: none; }
+.snoozed-fold[open] summary { margin-bottom: 8px; }
 
 .chip-proj {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;

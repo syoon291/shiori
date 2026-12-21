@@ -4,7 +4,8 @@
 import * as db from "./db.js";
 import { esc, $, initPanel, initUndoBar, focusKey, restoreFocus, singleFlight } from "./ui.js";
 import { initContrast } from "./contrast.js";
-import { setTaskSheetRerender, openTaskSheet, deleteTaskWithUndo, setTaskStatus, bindSwipeDelete } from "./task-sheet.js";
+import { setTaskSheetRerender, openTaskSheet, deleteTaskWithUndo, setTaskStatus, wakeTask, bindSwipeDelete } from "./task-sheet.js";
+import { isSnoozed } from "./tasks.js";
 import { inboxView, handleInboxClick, handleInboxInput, handleInboxSubmit, setInboxRerender, stopVoice, syncCaptureSizing } from "./inbox-view.js";
 import { queueView, handleQueueClick, setQueueRerender } from "./queue-view.js";
 import { savedView, handleSavedClick, handleSavedInput, setSavedRerender } from "./saved-view.js";
@@ -36,8 +37,8 @@ async function updateBadges(tasks) {
   if (storeError) return;
   try {
     const list = tasks ?? await db.getAll("tasks");
-    const inboxN = list.filter((t) => t.status === "inbox").length;
-    const queueN = list.filter((t) => t.status === "queued" || t.status === "in_progress").length;
+    const inboxN = list.filter((t) => t.status === "inbox" && !isSnoozed(t)).length;
+    const queueN = list.filter((t) => (t.status === "queued" || t.status === "in_progress") && !isSnoozed(t)).length;
     const setBadge = (tab, n) => {
       const el = document.querySelector(`.tabs button[data-tab="${tab}"] .tab-badge`);
       if (!el) return;
@@ -120,6 +121,7 @@ view.addEventListener("click", (e) => {
     if (act === "task-queue") { await setTaskStatus(el.dataset.id, "queued"); return; }
     if (act === "task-done") { await setTaskStatus(el.dataset.id, "done"); return; }
     if (act === "task-inbox") { await setTaskStatus(el.dataset.id, "inbox"); return; }
+    if (act === "task-wake") { await wakeTask(el.dataset.id); return; }
     if (await handleInboxClick(act, el)) return;
     if (await handleQueueClick(act, el)) return;
     if (await handleSavedClick(act, el)) return;

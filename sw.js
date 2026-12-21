@@ -1,6 +1,6 @@
 // Offline support: the app shell is cached on install, then every same-origin
 // GET is served network first (fresh code when online), cache when offline or slow.
-const CACHE = "shiori-v5";
+const CACHE = "shiori-v6";
 const NET_TIMEOUT_MS = 2500;
 const SHELL = ["./", "index.html", "styles.css", "app.js", "db.js", "tasks.js", "merge.js", "backup.js", "sync.js", "ui.js", "contrast.js", "task-sheet.js", "inbox-view.js", "queue-view.js", "saved-view.js", "sync-view.js", "news.js", "news-view.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 

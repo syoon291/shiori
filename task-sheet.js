@@ -4,7 +4,7 @@ import * as db from "./db.js";
 import {
   KINDS, STATUSES, PRIORITIES,
   KIND_LABELS, STATUS_LABELS, PRIORITY_LABELS,
-  normalizeTask, updateTask, projectName, relativeTime,
+  normalizeTask, updateTask, projectName, relativeTime, isSnoozed, snoozeDate,
 } from "./tasks.js";
 import { esc, openPanel, closePanel, closeBtn, announce, offerUndo } from "./ui.js";
 
@@ -15,10 +15,16 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   const t = normalizeTask(raw);
   const pName = projectName(projects, t.project);
   const rel = relativeTime(t.updatedAt || t.createdAt);
+  const snoozed = isSnoozed(t);
   const showStatus = mode === "saved" || t.status === "in_progress";
 
   let actions = "";
-  if (mode === "inbox") {
+  if (snoozed && mode !== "saved") {
+    actions = `
+      <div class="task-side">
+        <button type="button" class="pill-action ghost" data-act="task-wake" data-id="${esc(t.id)}" aria-label="Wake ${esc(t.title)}">Wake</button>
+      </div>`;
+  } else if (mode === "inbox") {
     actions = `
       <div class="task-side">
         <button type="button" class="pill-action" data-act="task-queue" data-id="${esc(t.id)}" aria-label="Queue ${esc(t.title)} for agent">Queue</button>
@@ -51,15 +57,16 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
               <span class="badge kind-${esc(t.kind)}">${esc(KIND_LABELS[t.kind])}</span>
               <span class="chip-proj">${esc(pName)}</span>
               ${showStatus ? `<span class="badge status-${esc(t.status)}">${esc(STATUS_LABELS[t.status])}</span>` : ""}
+              ${snoozed ? `<span class="badge snoozed">Until ${esc(t.snoozedUntil)}</span>` : ""}
               ${rel ? `<span class="task-time">${esc(rel)}</span>` : ""}
             </span>
             <span class="task-title">${esc(t.title)}</span>
             ${t.notes ? `<span class="task-notes">${esc(t.notes)}</span>` : ""}
             ${t.agentNote ? `<span class="agent-note"><strong>Agent:</strong> ${esc(t.agentNote)}</span>` : ""}
           </button>
-          ${mode !== "queue" ? actions : ""}
+          ${mode !== "queue" || snoozed ? actions : ""}
         </div>
-        ${mode === "queue" ? actions : ""}
+        ${mode === "queue" && !snoozed ? actions : ""}
       </div>
     </li>`;
 }
@@ -80,10 +87,19 @@ export async function deleteTaskWithUndo(taskId) {
 export async function setTaskStatus(taskId, nextStatus) {
   const task = await db.get("tasks", taskId);
   if (!task) return;
-  const updated = updateTask(task, { status: nextStatus });
+  const updated = updateTask(task, { status: nextStatus, snoozedUntil: "" });
   await db.put("tasks", updated);
   await rerender();
   announce(`Moved "${task.title}" to ${STATUS_LABELS[nextStatus]}.`);
+}
+
+export async function wakeTask(taskId) {
+  const task = await db.get("tasks", taskId);
+  if (!task) return;
+  const updated = updateTask(task, { snoozedUntil: "" });
+  await db.put("tasks", updated);
+  await rerender();
+  announce(`Woke "${task.title}".`);
 }
 
 export async function openTaskSheet(taskId) {
@@ -131,6 +147,16 @@ export async function openTaskSheet(taskId) {
         </label>
       </div>
       <label class="field">
+        <span>Snooze until (optional — auto-wakes on date)</span>
+        <input type="date" name="snoozedUntil" value="${esc(t.snoozedUntil)}">
+      </label>
+      <div class="snooze-presets" role="group" aria-label="Quick snooze">
+        <button type="button" class="mini-btn" data-act="snooze-preset" data-days="1">Tomorrow</button>
+        <button type="button" class="mini-btn" data-act="snooze-preset" data-days="7">+7 days</button>
+        <button type="button" class="mini-btn" data-act="snooze-preset" data-days="30">+30 days</button>
+        <button type="button" class="mini-btn" data-act="snooze-preset" data-days="0">Clear</button>
+      </div>
+      <label class="field">
         <span>Agent note</span>
         <textarea name="agentNote" rows="2" placeholder="Written by Mac agents when updated or completed">${esc(t.agentNote)}</textarea>
       </label>
@@ -152,13 +178,22 @@ export async function openTaskSheet(taskId) {
         project: fd.get("project"),
         status: fd.get("status"),
         agentNote: fd.get("agentNote"),
+        snoozedUntil: fd.get("snoozedUntil"),
       });
       await db.put("tasks", updated);
       closePanel();
       await rerender();
       announce("Item saved.");
     },
-    click: async (act) => {
+    click: async (act, el) => {
+      if (act === "snooze-preset") {
+        const input = document.querySelector('#panel input[name="snoozedUntil"]');
+        if (input) {
+          const days = Number(el?.dataset?.days || 0);
+          input.value = days > 0 ? snoozeDate(days) : "";
+        }
+        return;
+      }
       if (act === "sheet-delete") {
         closePanel();
         await deleteTaskWithUndo(t.id);

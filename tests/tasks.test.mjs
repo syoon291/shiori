@@ -6,6 +6,7 @@ import {
   slugifyProject, createProject, projectName,
   inboxTasks, queueTasks, filterTasks,
   formatAgentBrief, relativeTime,
+  isSnoozed, splitSnoozed, snoozeDate,
 } from "../tasks.js";
 
 const T0 = new Date("2026-03-01T08:00:00.000Z");
@@ -137,4 +138,31 @@ test("relativeTime formats recent durations concisely", () => {
   assert.equal(relativeTime("2026-03-10T11:45:00.000Z", now), "15m ago");
   assert.equal(relativeTime("2026-03-10T09:00:00.000Z", now), "3h ago");
   assert.equal(relativeTime("2026-03-08T12:00:00.000Z", now), "2d ago");
+});
+
+test("snooze hides future-dated tasks and auto-wakes them on the target date", () => {
+  const today = new Date(2026, 11, 21, 10, 0, 0); // 2026-12-21 local
+  assert.equal(snoozeDate(1, today), "2026-12-22");
+  assert.equal(snoozeDate(7, today), "2026-12-28");
+
+  const active = createTask({ id: "t_a", title: "Active now", status: "queued" }, T0);
+  const dueToday = createTask({ id: "t_b", title: "Wakes today", status: "queued", snoozedUntil: "2026-12-21" }, T1);
+  const future = createTask({ id: "t_c", title: "Parked till next week", status: "queued", snoozedUntil: "2026-12-28" }, T2);
+
+  assert.equal(isSnoozed(active, today), false);
+  assert.equal(isSnoozed(dueToday, today), false);
+  assert.equal(isSnoozed(future, today), true);
+
+  const split = splitSnoozed([active, dueToday, future], today);
+  assert.deepEqual(split.active.map((t) => t.id), ["t_a", "t_b"]);
+  assert.deepEqual(split.snoozed.map((t) => t.id), ["t_c"]);
+
+  const md = formatAgentBrief([active, dueToday, future], DEFAULT_PROJECTS, { now: today });
+  assert.ok(md.includes("Active now"));
+  assert.ok(md.includes("Wakes today"));
+  assert.ok(!md.includes("Parked till next week"));
+
+  const woken = updateTask(future, { snoozedUntil: "" }, T2);
+  assert.equal(woken.snoozedUntil, "");
+  assert.equal(isSnoozed(woken, today), false);
 });

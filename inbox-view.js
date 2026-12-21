@@ -4,7 +4,7 @@
 import * as db from "./db.js";
 import {
   KINDS, PRIORITIES, KIND_LABELS, PRIORITY_LABELS,
-  createTask, inboxTasks,
+  createTask, inboxTasks, splitSnoozed,
 } from "./tasks.js";
 import { esc, announce } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
@@ -58,7 +58,7 @@ export async function inboxView(tasksPromise) {
   if (sortedProjects.length && !sortedProjects.some((p) => p.id === draft.project)) {
     draft.project = sortedProjects[0].id;
   }
-  const items = inboxTasks(tasks);
+  const { active: items, snoozed } = splitSnoozed(inboxTasks(tasks));
   const hasSpeech = !!SpeechRec();
 
   return `
@@ -115,7 +115,14 @@ export async function inboxView(tasksPromise) {
       <div class="card empty">
         <p><strong>Inbox is clear.</strong></p>
         <p class="hint">Capture an idea, bug, or TODO above — save it for later or queue it straight for your coding agents.</p>
-      </div>`}`;
+      </div>`}
+    ${snoozed.length ? `
+      <details class="snoozed-fold">
+        <summary>Snoozed <span class="count-pill">${snoozed.length}</span></summary>
+        <ul class="task-list">
+          ${snoozed.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
+        </ul>
+      </details>` : ""}`;
 }
 
 export function handleInboxInput(e) {

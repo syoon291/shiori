@@ -37,6 +37,41 @@ export function normalizePriority(v) {
   return PRIORITIES.includes(v) ? v : "next";
 }
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function normalizeSnooze(v) {
+  const s = typeof v === "string" ? v.trim() : "";
+  return ISO_DAY.test(s) ? s : "";
+}
+
+export function localDayKey(now = new Date()) {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function snoozeDate(daysFromNow, now = new Date()) {
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Number(daysFromNow || 0));
+  return localDayKey(target);
+}
+
+export function isSnoozed(task, now = new Date()) {
+  const until = normalizeSnooze(task?.snoozedUntil);
+  return Boolean(until) && until > localDayKey(now);
+}
+
+export function splitSnoozed(tasks, now = new Date()) {
+  const active = [];
+  const snoozed = [];
+  for (const t of tasks || []) {
+    if (isSnoozed(t, now)) snoozed.push(t);
+    else active.push(t);
+  }
+  snoozed.sort((a, b) => String(a.snoozedUntil || "").localeCompare(String(b.snoozedUntil || "")) || byNewest(a, b));
+  return { active, snoozed };
+}
+
 export function normalizeProjectId(v) {
   const s = typeof v === "string" ? v.trim() : "";
   return s || "general";
@@ -58,6 +93,7 @@ export function createTask(input = {}, now = new Date()) {
     createdAt: typeof input.createdAt === "string" && input.createdAt ? input.createdAt : iso,
     updatedAt: iso,
     agentNote: typeof input.agentNote === "string" ? input.agentNote.trim() : "",
+    snoozedUntil: normalizeSnooze(input.snoozedUntil),
   };
 }
 
@@ -75,6 +111,7 @@ export function updateTask(task, patch = {}, now = new Date()) {
     priority: patch.priority !== undefined ? normalizePriority(patch.priority) : normalizePriority(task.priority),
     project: patch.project !== undefined ? normalizeProjectId(patch.project) : normalizeProjectId(task.project),
     agentNote: patch.agentNote !== undefined ? String(patch.agentNote).trim() : (task.agentNote || ""),
+    snoozedUntil: patch.snoozedUntil !== undefined ? normalizeSnooze(patch.snoozedUntil) : normalizeSnooze(task.snoozedUntil),
     createdAt: task.createdAt || iso,
     updatedAt: iso,
   };
@@ -93,6 +130,7 @@ export function normalizeTask(raw) {
     createdAt: typeof raw?.createdAt === "string" && raw.createdAt ? raw.createdAt : fallbackIso,
     updatedAt: typeof raw?.updatedAt === "string" && raw.updatedAt ? raw.updatedAt : (raw?.createdAt || fallbackIso),
     agentNote: typeof raw?.agentNote === "string" ? raw.agentNote : "",
+    snoozedUntil: normalizeSnooze(raw?.snoozedUntil),
   };
 }
 
@@ -181,8 +219,8 @@ export function filterTasks(tasks, { query = "", project = "all", kind = "all", 
 
 // Formats queued (and in-progress) tasks into a clean Markdown brief ready to
 // paste into an AI coding agent.
-export function formatAgentBrief(tasks, projects = [], { projectFilter = "all" } = {}) {
-  let items = queueTasks(tasks);
+export function formatAgentBrief(tasks, projects = [], { projectFilter = "all", now = new Date() } = {}) {
+  let items = splitSnoozed(queueTasks(tasks), now).active;
   if (projectFilter && projectFilter !== "all") {
     items = items.filter((t) => normalizeProjectId(t.project) === projectFilter);
   }

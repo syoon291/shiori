@@ -2,7 +2,7 @@
 // grouped and sorted by priority (now -> next -> later) then newest, with a
 // sync status banner and a one-tap "Copy Agent Brief" button.
 import * as db from "./db.js";
-import { queueTasks, formatAgentBrief, projectName } from "./tasks.js";
+import { queueTasks, splitSnoozed, formatAgentBrief, projectName } from "./tasks.js";
 import { esc, announce, openPanel, closeBtn } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
@@ -31,7 +31,8 @@ export async function queueView(tasksPromise) {
   const activeProjectIds = [...new Set(allQueued.map((t) => t.project))];
   if (projectFilter !== "all" && !activeProjectIds.includes(projectFilter)) projectFilter = "all";
 
-  const visible = projectFilter === "all" ? allQueued : allQueued.filter((t) => t.project === projectFilter);
+  const filtered = projectFilter === "all" ? allQueued : allQueued.filter((t) => t.project === projectFilter);
+  const { active: visible, snoozed } = splitSnoozed(filtered);
   const inProgress = visible.filter((t) => t.status === "in_progress");
   const ready = visible.filter((t) => t.status === "queued");
   const busy = isSyncBusy();
@@ -82,10 +83,17 @@ export async function queueView(tasksPromise) {
       </ul>` : ""}
     ${!visible.length ? `
       <div class="card empty">
-        <p><strong>Queue is empty.</strong></p>
-        <p class="hint">Tap <strong>Queue for Agent</strong> when capturing or promote an item from Inbox to send it here.</p>
+        <p><strong>${snoozed.length ? "Nothing active right now." : "Queue is empty."}</strong></p>
+        <p class="hint">${snoozed.length ? `${snoozed.length} item${snoozed.length === 1 ? "" : "s"} snoozed below until ready.` : "Tap <strong>Queue for Agent</strong> when capturing or promote an item from Inbox to send it here."}</p>
         <a class="btn ghost" href="#inbox">Go to Inbox</a>
-      </div>` : ""}`;
+      </div>` : ""}
+    ${snoozed.length ? `
+      <details class="snoozed-fold">
+        <summary>Snoozed <span class="count-pill">${snoozed.length}</span></summary>
+        <ul class="task-list">
+          ${snoozed.map((t) => renderTaskRow(t, projects, { mode: "queue" })).join("")}
+        </ul>
+      </details>` : ""}`;
 }
 
 async function copyBrief() {
