@@ -35,10 +35,12 @@ const SpeechRec = () => globalThis.SpeechRecognition || globalThis.webkitSpeechR
 
 export function stopVoice() {
   if (recognition) {
-    try { recognition.abort(); } catch {}
+    const previous = recognition;
     recognition = null;
+    try { previous.abort(); } catch {}
   }
   listening = false;
+  voiceMsg = "";
 }
 
 export async function inboxView(tasksPromise) {
@@ -122,6 +124,14 @@ export function handleInboxInput(e) {
   const form = e.target.closest('form[data-form="quick-capture"]');
   if (!form) return false;
   if (e.target.name === "title") {
+    if (recognition) {
+      stopVoice();
+      // Keep the caret and keyboard intact while the user corrects speech.
+      const mic = form.querySelector?.('[data-act="voice-toggle"]');
+      mic?.setAttribute("aria-pressed", "false");
+      mic?.setAttribute("aria-label", "Dictate title");
+      form.querySelector?.("#voice-msg")?.remove();
+    }
     draft.title = e.target.value;
     autoGrow(e.target);
   }
@@ -168,6 +178,7 @@ function toggleVoice() {
     rerender();
     return;
   }
+  const prefix = draft.title.trimEnd();
   const rec = new SR();
   rec.lang = navigator.language || "en-US";
   rec.interimResults = true;
@@ -178,7 +189,9 @@ function toggleVoice() {
   rerender();
 
   rec.onresult = (ev) => {
-    const text = [...ev.results].map((r) => r[0]?.transcript || "").join("").trim();
+    if (recognition !== rec) return;
+    const speech = [...ev.results].map(r => r[0]?.transcript || "").join("").trim();
+    const text = [prefix, speech].filter(Boolean).join(" ");
     if (text) {
       draft.title = text;
       const input = document.getElementById("capture-title");
@@ -189,12 +202,14 @@ function toggleVoice() {
     }
   };
   rec.onerror = (ev) => {
+    if (recognition !== rec) return;
     voiceMsg = ev.error === "not-allowed" ? "Microphone access was blocked." : "Could not capture speech. Try again.";
     listening = false;
     recognition = null;
     rerender();
   };
   rec.onend = () => {
+    if (recognition !== rec) return;
     listening = false;
     recognition = null;
     if (voiceMsg === "Listening…") voiceMsg = "";

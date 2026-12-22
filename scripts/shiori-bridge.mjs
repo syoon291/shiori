@@ -3,6 +3,9 @@
 // Uses the owner's authenticated `gh` CLI (zero npm deps, no extra PAT file)
 // to pull tasks from syoon291/shiori-data (app/tasks.json) into ~/.shiori/
 // and push agent status/note updates back to the phone.
+import { buildBrief } from "../tasks.js";
+import { KEY_PATHS } from "../db.js";
+import { mergeStores } from "../merge.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -27,6 +30,7 @@ function usage() {
 
 Usage:
   node scripts/shiori-bridge.mjs pull [--out ~/.shiori] [--repo owner/repo] [--path app/tasks.json]
+  node scripts/shiori-bridge.mjs brief <id>
   node scripts/shiori-bridge.mjs list [--status queued|in_progress|inbox|done|all] [--project slug] [--kind idea|task|bug]
   node scripts/shiori-bridge.mjs add "<title>" [--notes "..."] [--kind idea|task|bug] [--status inbox|queued] [--priority now|next|later] [--project slug] [--note "..."]
   node scripts/shiori-bridge.mjs update <id> [--status <in_progress|done|inbox|queued>] [--note "..."] [--snooze <YYYY-MM-DD|clear>]
@@ -109,6 +113,16 @@ function main() {
     writeFileSync(join(outDir, "tasks.json"), remote.text, "utf8");
     writeFileSync(join(outDir, "INBOX.md"), formatInboxMarkdown(stores, { now: new Date() }), "utf8");
     console.log(summarizePull(stores, outDir));
+    return;
+  }
+
+  if (command === "brief") {
+    if (positionals.length !== 1) throw new Error("Usage: brief <id>");
+    const remote = fetchRemoteViaGh(repo, filePath);
+    if (!remote) throw new Error("No synced tasks found.");
+    const { stores } = parseBackupPayload(remote.text);
+    const current = mergeStores({}, stores, KEY_PATHS);
+    console.log(buildBrief(current.tasks, current.projects, positionals[0]));
     return;
   }
 

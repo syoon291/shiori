@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildBackup } from "../backup.js";
+import { tombstoneId } from "../merge.js";
 import { DEFAULT_PROJECTS, createTask } from "../tasks.js";
 import {
   parseCliArgs, parseBackupPayload, formatInboxMarkdown,
@@ -142,4 +143,59 @@ test("applyTaskAdd creates a normalized task with editedAt and validates fields"
   assert.throws(() => applyTaskAdd(stores, "x", { kind: "weird" }), /Invalid kind/);
   assert.throws(() => applyTaskAdd(stores, "x", { status: "shipped" }), /Invalid status/);
   assert.throws(() => applyTaskAdd(stores, "x", { priority: "asap" }), /Invalid priority/);
+});
+
+async function runBrief(stores) {
+  const { spawnSync } = await import("node:child_process");
+  const backup = JSON.stringify(buildBackup(stores, T1));
+  const remote = { sha: "fixture", encoding: "base64", content: Buffer.from(backup).toString("base64") };
+  // Replace gh before loading the CLI. No account, network or real sync data.
+  const script = `
+    import child from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    import assert from "node:assert/strict";
+    let calls = 0;
+    child.execFileSync = (bin, args) => {
+      assert.equal(bin, "gh");
+      assert.deepEqual(args, ["api", "-H", "Accept: application/vnd.github.object+json", "repos/demo/example/contents/app/tasks.json"]);
+      calls++;
+      return JSON.stringify(${JSON.stringify(remote)});
+    };
+    syncBuiltinESMExports();
+    process.argv = ["node", "bridge", "brief", "t_alpha1", "--repo", "demo/example"];
+    await import("./scripts/shiori-bridge.mjs");
+    assert.equal(calls, 1);
+  `;
+  return spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: new URL("../", import.meta.url), encoding: "utf8",
+  });
+}
+
+test("brief CLI reads once and prints only the requested active capture", async () => {
+  const result = await runBrief(sampleStores());
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Fix offline cache/);
+  assert.doesNotMatch(result.stdout, /Refactor parser|Add keyboard shortcut|Update icons/);
+});
+
+test("brief CLI honors deletions and newer edits before selecting a queued item", async () => {
+  const stores = sampleStores();
+  const task = stores.tasks[0];
+  stores.deleted.push({ id: tombstoneId("tasks", task.id), store: "tasks", key: task.id, at: T1.toISOString() });
+  const deleted = await runBrief(stores);
+  assert.equal(deleted.status, 1);
+  assert.match(deleted.stderr, /Select one active/);
+  assert.equal(deleted.stdout, "");
+
+  stores.tasks.unshift({ ...task, title: "Restored capture", editedAt: T2.toISOString() });
+  const restored = await runBrief(stores);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stdout, /Restored capture/);
+  assert.doesNotMatch(restored.stdout, /Fix offline cache/);
+
+  stores.tasks[0].status = "done";
+  const done = await runBrief(stores);
+  assert.equal(done.status, 1);
+  assert.match(done.stderr, /Select one active/);
+  assert.equal(done.stdout, "");
 });

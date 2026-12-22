@@ -1,0 +1,11 @@
+{
+  "updated": "2026-12-22",
+  "stacks": [
+    {"name":"unit","dir":".","runner":"node","tier":"fast","ci":"pr","testCommand":"npm test","inputs":["*.js","scripts/**","tests/**"]},
+    {"name":"check","dir":".","runner":"node","tier":"fast","ci":"pr","testCommand":"npm run check","inputs":["*.js","scripts/**","index.html","styles.css","icons/**","manifest.webmanifest",".github/workflows/pages.yml"]}
+  ],
+  "ports": {"default": 8000},
+  "devServer": {"command":"python3 -m http.server {port} --bind 127.0.0.1","port":"{port}","baseUrl":"http://127.0.0.1:{port}"},
+  "routes": {"key":["/","/#queue","/#saved","/#news","/#sync"],"skip":[]},
+  "notes":"Use a fresh origin with synthetic tasks. No real tokens, microphone recording or remote writes."
+}
