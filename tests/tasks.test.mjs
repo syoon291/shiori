@@ -173,3 +173,17 @@ test("snooze hides future-dated tasks and auto-wakes them on the target date", (
   assert.equal(woken.snoozedUntil, "");
   assert.equal(isSnoozed(woken, today), false);
 });
+
+test("build brief isolates one active capture, preserves cues and fails closed", async () => {
+  const { buildBrief } = await import("../tasks.js");
+  const idea = createTask({ title: "Faster entry", notes: "Keep offline\nNo login", status: "queued", project: "app" }, T0);
+  const other = createTask({ title: "Unrelated", status: "queued" }, T1);
+  const md = buildBrief([idea, other], DEFAULT_PROJECTS, idea.id, T2);
+  assert.match(md, /acceptance criteria/);
+  assert.match(md, /Keep offline\\nNo login/);
+  assert.ok(md.includes(idea.id) && !md.includes("Unrelated"));
+  for (const patch of [{ status: "done" }, { status: "inbox" }, { snoozedUntil: "2030-01-01" }]) {
+    assert.throws(() => buildBrief([{ ...idea, ...patch }], [], idea.id, T2), /active/);
+  }
+  assert.throws(() => buildBrief([idea], [], "", T2), /active/);
+});

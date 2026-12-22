@@ -2,8 +2,8 @@
 // dedicated Finished ("done") list, with project filtering, Snoozed fold,
 // GitHub sync banner, and one-tap "Copy Agent Brief".
 import * as db from "./db.js";
-import { queueTasks, doneTasks, splitSnoozed, formatAgentBrief, projectName } from "./tasks.js";
-import { esc, announce, openPanel, closeBtn } from "./ui.js";
+import { queueTasks, doneTasks, splitSnoozed, buildBrief, formatAgentBrief, projectName } from "./tasks.js";
+import { esc, announce, openPanel, panelEl, closeBtn } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
 
@@ -99,12 +99,14 @@ export async function queueView(tasksPromise) {
       <span class="count-pill">${visible.length}</span>
     </div>
     ${subTabs}
-    ${syncBanner}
+    ${token ? syncBanner : ""}
+    ${projectChips}
     <div class="queue-tools">
-      <button type="button" class="btn" data-act="copy-brief"${visible.length ? "" : " disabled"}>Copy Agent Brief${projectFilter !== "all" ? ` (${esc(projectName(projects, projectFilter))})` : ""}</button>
+      ${visible.length ? `
+        <button type="button" class="btn ghost" data-act="copy-brief">Copy queue brief · ${visible.length} ${visible.length === 1 ? "item" : "items"}</button>
+        <p class="hint">For one task, tap <strong>Brief</strong> on its card to review it first.</p>` : ""}
       ${copyNote ? `<p class="msg good" role="status">${esc(copyNote)}</p>` : ""}
     </div>
-    ${projectChips}
     ${inProgress.length ? `
       <h3>In progress</h3>
       <ul class="task-list">
@@ -127,7 +129,8 @@ export async function queueView(tasksPromise) {
         <ul class="task-list">
           ${snoozed.map((t) => renderTaskRow(t, projects, { mode: "queue" })).join("")}
         </ul>
-      </details>` : ""}`;
+      </details>` : ""}
+    ${token ? "" : syncBanner}`;
 }
 
 async function copyBrief() {
@@ -161,6 +164,36 @@ async function copyBrief() {
 }
 
 export async function handleQueueClick(act, el) {
+  if (act === "build-brief") {
+    const [task, projects] = await Promise.all([db.get("tasks", el.dataset.id), db.getAll("projects")]);
+    const md = buildBrief(task ? [task] : [], projects, el.dataset.id);
+    openPanel(`
+      <div class="sheet-head"><h2 id="panel-title">Build brief</h2>${closeBtn}</div>
+      <p class="hint">${esc(projectName(projects, task.project))} · One private item</p>
+      <p class="brief-title">${esc(task.title)}</p>
+      <label class="field"><span>Private handoff</span>
+        <textarea class="brief-preview" rows="10" readonly></textarea>
+      </label>
+      <button type="button" class="btn" data-act="copy-one">Copy build brief</button>
+      <p class="hint" role="status"></p>`, {
+      async click(action) {
+        if (action !== "copy-one") return;
+        const message = panelEl().querySelector('[role="status"]');
+        const preview = panelEl().querySelector(".brief-preview");
+        try {
+          await navigator.clipboard.writeText(md);
+          message.textContent = "Copied. Paste into your agent to review or build.";
+        } catch {
+          preview.focus();
+          preview.select();
+          message.textContent = "Clipboard unavailable. Copy the selected text manually.";
+        }
+      },
+    });
+    const preview = panelEl().querySelector(".brief-preview");
+    preview.value = md;
+    return true;
+  }
   if (act === "queue-tab") {
     const next = el.dataset.v === "finished" ? "finished" : "active";
     if (queueTab !== next) {

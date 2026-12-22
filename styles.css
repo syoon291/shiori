@@ -319,7 +319,8 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
   display: flex; align-items: center; gap: 8px;
   padding: 8px 14px 11px; border-top: 1px solid var(--line);
 }
-.task-foot .mini-btn { flex: 1; }
+.task-foot .mini-btn { flex: 1; min-height: 44px; padding-inline: 5px; }
+.brief-preview { width: 100%; min-height: 180px; max-height: 38dvh; font-size: 16px; }
 
 .task-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
 .pri-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
@@ -677,3 +678,4 @@ dialog[open]::backdrop {
   .btn:active, .icon-btn:active, .pill:active, .chip:active, .pill-action:active, .mini-btn:active, .seg-tabs button:active, .tabs button:active { transform: none; }
   .undo-bar, ::view-transition-old(main-view), ::view-transition-new(main-view) { animation: none !important; }
 }
+.brief-title { font-weight: 650; overflow-wrap: anywhere; max-height: 18dvh; overflow-y: auto; }

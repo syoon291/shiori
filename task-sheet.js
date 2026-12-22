@@ -32,6 +32,7 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   } else if (mode === "queue") {
     actions = `
       <div class="task-foot">
+        <button type="button" class="mini-btn accent" data-act="build-brief" data-id="${esc(t.id)}" aria-label="Build brief for ${esc(t.title)}">Brief</button>
         <button type="button" class="mini-btn good" data-act="task-done" data-id="${esc(t.id)}">Done</button>
         <button type="button" class="mini-btn" data-act="task-inbox" data-id="${esc(t.id)}">To Inbox</button>
       </div>`;

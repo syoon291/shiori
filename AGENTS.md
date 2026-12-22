@@ -2,13 +2,14 @@
 
 Start at `docs/architecture.md` for the module layout, data model, sync protocol, and bridge CLI.
 
+Read docs/DESIGN.md for UI work and .claude/test-manifest.json for fast checks.
+
 ## Commands
 
-- Static, CSP, offline precache, workflow, and WCAG contrast checks: `npm run check`
-- Unit tests: `npm test`
 - Local Mac agent bridge:
   - `node scripts/shiori-bridge.mjs pull`
   - `node scripts/shiori-bridge.mjs list --status queued`
+  - `node scripts/shiori-bridge.mjs brief <id>` (one active item, private stdout, no status change)
   - `node scripts/shiori-bridge.mjs update <id> --status <in_progress|done|inbox> --note "..."`
 
 ## Gotchas
