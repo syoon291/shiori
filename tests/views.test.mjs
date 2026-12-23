@@ -101,3 +101,23 @@ test("handleSavedInput debounces search and ignores stale IDB reads", async () =
     else globalThis.indexedDB = origIdb;
   }
 });
+
+test("inbox can prioritize urgent notes without changing storage or the queue", async () => {
+  const { inboxTasks } = await import("../tasks.js");
+  const tasks = [
+    { id: "new", status: "inbox", priority: "later", createdAt: "2026-02-04" },
+    { id: "old", status: "inbox", priority: "now", createdAt: "2026-02-01" },
+    { id: "other", status: "queued", priority: "now", createdAt: "2026-02-05" },
+    { id: "urgent", status: "inbox", priority: "now", createdAt: "2026-02-02" },
+  ];
+  assert.deepEqual(inboxTasks(tasks, "priority").map(t => t.id), ["urgent", "old", "new"]);
+  assert.deepEqual(inboxTasks(tasks).map(t => t.id), ["new", "urgent", "old"]);
+  assert.equal(tasks[0].id, "new");
+});
+
+test("a task exposes priority without relying on a colored dot", async () => {
+  const { renderTaskRow } = await import("../task-sheet.js");
+  const html = renderTaskRow({id: "a", title: "<title>", priority: "later", kind: "idea"}, []);
+  assert.match(html, /class="priority-label pri-later">Later</);
+  assert.ok(html.includes("&lt;title&gt;") && !html.includes("<title>"));
+});

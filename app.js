@@ -50,12 +50,24 @@ async function updateBadges(tasks) {
   } catch {}
 }
 
+function updateDate() {
+  const now = new Date();
+  const stamp = $("#today-stamp");
+  stamp.dateTime = now.toISOString();
+  stamp.textContent = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) updateDate();
+});
+
 let renderSeq = 0;
 let lastRenderedTab = null;
 async function render() {
   const seq = ++renderSeq;
   const tab = currentTab();
   const switchedTab = lastRenderedTab !== null && lastRenderedTab !== tab;
+  updateDate();
   document.title = `${TAB_TITLES[tab]} · shiori`;
   for (const b of document.querySelectorAll(".tabs button")) {
     const on = b.dataset.tab === tab;

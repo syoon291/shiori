@@ -161,10 +161,18 @@ export async function newsView(tasksPromise) {
 
   if (!token && !feed) {
     return `${head}
-      <div class="card empty">
-        <p><strong>Connect GitHub Sync to see AI news.</strong></p>
-        <p class="hint">The daily digest from ai-radar on your Mac is read from your private shiori-data repo with the same token. Set it up in Sync &amp; Settings.</p>
-        <a class="btn ghost" href="#sync">Open Sync &amp; Settings</a>
+      <div class="empty paper-empty">
+        <svg viewBox="0 0 180 100" aria-hidden="true">
+          <path d="M42 18h88v65H50a8 8 0 0 1-8-8Z" fill="var(--surface)"/>
+          <path d="M47 82q-6-2-6-9V36H30v37q0 9 9 9Z" fill="var(--accent-soft)"/>
+          <path d="M52 29h67m-67 5h67M52 64h29m-29 7h29m8-28h30m-30 7h30m-30 7h22m-22 7h30m-30 7h25"/>
+          <path d="M52 43h29v14H52Z" fill="var(--accent)"/>
+          <circle cx="131" cy="24" r="15" fill="var(--accent-soft)"/>
+          <path d="m124 24 5 5 9-10" stroke-width="2"/>
+        </svg>
+        <p><strong>Your daily briefing</strong></p>
+        <p class="hint">Connect GitHub Sync to read the stories AI Radar picked for you on your Mac.</p>
+        <a class="btn" href="#sync">Open Sync &amp; Settings</a>
       </div>`;
   }
 

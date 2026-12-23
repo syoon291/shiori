@@ -6,7 +6,7 @@ import {
   KIND_LABELS, STATUS_LABELS, PRIORITY_LABELS,
   normalizeTask, updateTask, projectName, relativeTime, isSnoozed, snoozeDate,
 } from "./tasks.js";
-import { esc, openPanel, closePanel, closeBtn, announce, offerUndo } from "./ui.js";
+import { mark, esc, openPanel, closePanel, closeBtn, announce, offerUndo } from "./ui.js";
 
 let rerender = () => {};
 export function setTaskSheetRerender(fn) { rerender = fn; }
@@ -58,10 +58,9 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
         <div class="task-row">
           <button type="button" class="task-main" data-act="task-edit" data-id="${esc(t.id)}">
             <span class="task-meta">
-              <span class="pri-dot pri-${esc(t.priority)}" title="Priority: ${esc(PRIORITY_LABELS[t.priority])}" aria-hidden="true"></span>
-              <span class="visually-hidden">Priority ${esc(PRIORITY_LABELS[t.priority])}.</span>
-              <span class="badge kind-${esc(t.kind)}">${esc(KIND_LABELS[t.kind])}</span>
+              <span class="badge kind-${esc(t.kind)}">${mark(t.kind)}${esc(KIND_LABELS[t.kind])}</span>
               <span class="chip-proj">${esc(pName)}</span>
+              <span class="priority-label pri-${t.priority}">${esc(PRIORITY_LABELS[t.priority])}</span>
               ${showStatus ? `<span class="badge status-${esc(t.status)}">${esc(STATUS_LABELS[t.status])}</span>` : ""}
               ${snoozed ? `<span class="badge snoozed">Until ${esc(t.snoozedUntil)}</span>` : ""}
               ${rel ? `<span class="task-time">${esc(rel)}</span>` : ""}

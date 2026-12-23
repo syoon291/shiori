@@ -6,10 +6,11 @@ import {
   KINDS, PRIORITIES, KIND_LABELS, PRIORITY_LABELS,
   createTask, inboxTasks, splitSnoozed,
 } from "./tasks.js";
-import { esc, announce, autoGrow, syncTextareas } from "./ui.js";
+import { mark, esc, announce, autoGrow, syncTextareas } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { syncErrorNotice } from "./sync-view.js";
 
+let order = "newest";
 let rerender = () => {};
 export function setInboxRerender(fn) { rerender = fn; }
 
@@ -53,71 +54,86 @@ export async function inboxView(tasksPromise) {
   if (sortedProjects.length && !sortedProjects.some((p) => p.id === draft.project)) {
     draft.project = sortedProjects[0].id;
   }
-  const { active: items, snoozed } = splitSnoozed(inboxTasks(tasks));
+  const { active: items, snoozed } = splitSnoozed(inboxTasks(tasks, order));
   const hasSpeech = !!SpeechRec();
 
   return `
     ${notice}
-    <section class="card capture-card" aria-label="Quick capture">
-      <form class="capture-form" data-form="quick-capture">
-        <div class="capture-row">
-          <label class="visually-hidden" for="capture-title">Title</label>
-          <textarea id="capture-title" name="title" rows="4" data-autogrow data-autogrow-max="440" placeholder="Capture a thought, bug, or task…" autocomplete="off" required>${esc(draft.title)}</textarea>
-          ${hasSpeech ? `<button type="button" class="icon-btn mic" data-act="voice-toggle" aria-label="${listening ? "Stop dictation" : "Dictate title"}" aria-pressed="${listening}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>` : ""}
-        </div>
-        ${voiceMsg ? `<p id="voice-msg" class="hint" role="status">${esc(voiceMsg)}</p>` : ""}
-        ${draft.notesOpen ? `
-          <label class="field">
-            <span class="visually-hidden">Notes</span>
-            <textarea name="notes" rows="4" data-autogrow data-autogrow-max="360" placeholder="Optional notes, context, links, or repro steps…">${esc(draft.notes)}</textarea>
-          </label>` : ""}
-        <div class="capture-controls">
-          <div class="kind-pills" role="group" aria-label="Kind">
-            ${KINDS.map((k) => `<button type="button" class="pill kind-${k}" data-act="cap-kind" data-v="${k}" aria-pressed="${draft.kind === k}">${esc(KIND_LABELS[k])}</button>`).join("")}
+    <div class="inbox-layout">
+      <section class="card capture-card" aria-label="Quick capture">
+        <form class="capture-form" data-form="quick-capture">
+          <div class="capture-controls">
+            <div class="kind-pills" role="group" aria-label="Kind">
+              ${KINDS.map(k => `<button type="button" class="pill kind-${k}" data-act="cap-kind" data-v="${k}" aria-pressed="${draft.kind === k}">${mark(k)}${esc(KIND_LABELS[k])}</button>`).join("")}
+            </div>
+            ${hasSpeech ? `<button type="button" class="icon-btn mic" data-act="voice-toggle" aria-label="${listening ? "Stop dictation" : "Dictate title"}" aria-pressed="${listening}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>` : ""}
           </div>
-          <button type="button" class="link-btn notes-toggle" data-act="cap-notes">${draft.notesOpen ? "Hide notes" : "+ Notes"}</button>
-        </div>
-        <div class="grid2 capture-selects">
-          <label class="field">
-            <span>Project</span>
-            <select name="project">
-              ${sortedProjects.map((p) => `<option value="${esc(p.id)}"${p.id === draft.project ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="field">
-            <span>Priority</span>
-            <select name="priority">
-              ${PRIORITIES.map((p) => `<option value="${p}"${p === draft.priority ? " selected" : ""}>${esc(PRIORITY_LABELS[p])}</option>`).join("")}
-            </select>
-          </label>
-        </div>
-        <div class="capture-actions">
-          <button type="submit" class="btn ghost" data-submit-status="inbox">Save</button>
-          <button type="submit" class="btn" data-submit-status="queued">Queue for Agent</button>
-        </div>
-      </form>
-    </section>
+          <div class="capture-row">
+            <label class="visually-hidden" for="capture-title">Title</label>
+            <textarea id="capture-title" name="title" rows="4" data-autogrow data-autogrow-max="440" placeholder="What’s on your mind?" autocomplete="off" required>${esc(draft.title)}</textarea>
+          </div>
+          ${voiceMsg ? `<p id="voice-msg" class="hint" role="status">${esc(voiceMsg)}</p>` : ""}
+          ${draft.notesOpen ? `
+            <label class="field">
+              <span class="visually-hidden">Notes</span>
+              <textarea name="notes" rows="4" data-autogrow data-autogrow-max="360" placeholder="Optional notes, context, links, or repro steps…">${esc(draft.notes)}</textarea>
+            </label>` : ""}
+          <div class="capture-selects">
+            <label class="capture-option">
+              <span class="visually-hidden">Project</span>
+              ${mark("folder")}
+              <select name="project">
+                ${sortedProjects.map((p) => `<option value="${esc(p.id)}"${p.id === draft.project ? " selected" : ""}>${esc(p.name)}</option>`).join("")}
+              </select>${mark("down")}
+            </label>
+            <label class="capture-option">
+              <span class="visually-hidden">Priority</span>
+              ${mark("flag")}
+              <select name="priority">
+                ${PRIORITIES.map((p) => `<option value="${p}"${p === draft.priority ? " selected" : ""}>${esc(PRIORITY_LABELS[p])}</option>`).join("")}
+              </select>${mark("down")}
+            </label>
+            <button type="button" class="link-btn notes-toggle${draft.notes.trim() ? " has-notes" : ""}" aria-expanded="${draft.notesOpen}" data-act="cap-notes">${mark("note")}Notes${draft.notes.trim() ? ' <span class="visually-hidden">added</span>' : ""}</button>
+          </div>
+          <div class="capture-actions">
+            <button type="submit" class="btn ghost" data-submit-status="inbox">${mark("bookmark")}Save</button>
+            <button type="submit" class="btn" data-submit-status="queued">Queue for Agent${mark("arrow")}</button>
+          </div>
+        </form>
+      </section>
 
-    <div class="section-head">
-      <h2>Inbox</h2>
-      <span class="count-pill">${items.length}</span>
-    </div>
-    ${items.length ? `
-      <ul class="task-list">
-        ${items.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
-      </ul>
-      <p class="hint list-tip">Tap an item to edit, tap Queue to send to agents, or swipe left to delete.</p>` : `
-      <div class="card empty">
-        <p><strong>Inbox is clear.</strong></p>
-        <p class="hint">Capture an idea, bug, or TODO above — save it for later or queue it straight for your coding agents.</p>
-      </div>`}
-    ${snoozed.length ? `
-      <details class="snoozed-fold">
-        <summary>Snoozed <span class="count-pill">${snoozed.length}</span></summary>
-        <ul class="task-list">
-          ${snoozed.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
-        </ul>
-      </details>` : ""}`;
+      <section class="inbox-list" aria-labelledby="inbox-title">
+        <div class="section-head">
+          <h2 id="inbox-title">Inbox</h2>
+          <span class="count-pill">${items.length}</span>
+          ${items.length > 1 ? `<button type="button" class="link-btn sort-inbox" data-act="sort-inbox" aria-label="${order === "priority" ? "Priority first. Sort by newest" : "Newest first. Sort by priority"}">${mark("sort")}${order === "priority" ? "Priority" : "Newest"}</button>` : ""}
+        </div>
+        ${items.length ? `
+          <ul class="task-list">
+            ${items.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
+          </ul>
+          <p class="hint list-tip">Tap to edit · Swipe left to delete</p>` : `
+          <div class="empty paper-empty">
+            <svg viewBox="0 0 180 100" aria-hidden="true">
+              <ellipse cx="92" cy="89" rx="49" ry="3" fill="var(--line)" opacity=".42"/>
+              <path fill="var(--accent-soft)" d="M82 54 69 7l42 47-13 22Z"/>
+              <path fill="var(--surface)" d="M81 57 45 30l7-15L24 30l18-2 23 42 34 7 58-37-47 15Z"/>
+              <path fill="var(--accent)" d="m66 69 33 8 16-60-37 35Z"/>
+              <path fill="var(--accent-deep)" d="m99 77 16-60-20 43Z"/>
+              <path d="m42 28 10-13m14 54 29-9m4 17 13-17 45-20" />
+            </svg>
+            <p><strong>A clear page.</strong></p>
+            <p class="hint">Save a thought here or send it straight to the queue.</p>
+          </div>`}
+        ${snoozed.length ? `
+          <details class="snoozed-fold">
+            <summary>Snoozed <span class="count-pill">${snoozed.length}</span></summary>
+            <ul class="task-list">
+              ${snoozed.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
+            </ul>
+          </details>` : ""}
+      </section>
+    </div>`;
 }
 
 export function handleInboxInput(e) {
@@ -225,6 +241,12 @@ function toggleVoice() {
 }
 
 export async function handleInboxClick(act, el) {
+  if (act === "sort-inbox") {
+    order = order === "newest" ? "priority" : "newest";
+    await rerender();
+    announce(order === "priority" ? "Priority first" : "Newest first");
+    return true;
+  }
   if (act === "cap-kind") {
     draft.kind = el.dataset.v;
     await rerender();

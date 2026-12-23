@@ -3,7 +3,7 @@
 // GitHub sync banner, and one-tap "Copy Agent Brief".
 import * as db from "./db.js";
 import { queueTasks, doneTasks, splitSnoozed, buildBrief, formatAgentBrief, projectName } from "./tasks.js";
-import { esc, announce, openPanel, panelEl, closeBtn } from "./ui.js";
+import { mark, esc, announce, openPanel, panelEl, closeBtn } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
 
@@ -103,8 +103,8 @@ export async function queueView(tasksPromise) {
     ${projectChips}
     <div class="queue-tools">
       ${visible.length ? `
-        <button type="button" class="btn ghost" data-act="copy-brief">Copy queue brief · ${visible.length} ${visible.length === 1 ? "item" : "items"}</button>
-        <p class="hint">For one task, tap <strong>Brief</strong> on its card to review it first.</p>` : ""}
+        <button type="button" class="btn ghost" data-act="copy-brief">${mark("copy")}Copy queue brief · ${visible.length} ${visible.length === 1 ? "item" : "items"}</button>
+        <p class="hint">For just one item, tap <strong>Brief</strong> below.</p>` : ""}
       ${copyNote ? `<p class="msg good" role="status">${esc(copyNote)}</p>` : ""}
     </div>
     ${inProgress.length ? `
@@ -120,7 +120,7 @@ export async function queueView(tasksPromise) {
     ${!visible.length ? `
       <div class="card empty">
         <p><strong>${snoozed.length ? "Queue is clear for now." : "Queue is clear."}</strong></p>
-        <p class="hint">${snoozed.length ? `${snoozed.length} item${snoozed.length === 1 ? "" : "s"} snoozed below until ready.` : "Tap <strong>Queue for Agent</strong> when capturing or promote an item from Inbox to send it here."}</p>
+        <p class="hint">${snoozed.length ? `${snoozed.length} item${snoozed.length === 1 ? "" : "s"} snoozed below until ready.` : "Use <strong>Queue for Agent</strong> when capturing a thought, or queue a saved item from Inbox."}</p>
         <a class="btn ghost" href="#inbox">Go to Inbox</a>
       </div>` : ""}
     ${snoozed.length ? `

@@ -8,7 +8,7 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 
 | File | Responsibility |
 | --- | --- |
-| `index.html` | App shell, strict CSP, PWA meta tags, sticky header, `#view`, `#announcer`, `#undo-bar`, 5-tab bar, `<dialog id="panel-dialog">`. |
+| `index.html` | App shell, strict CSP, PWA meta tags, sticky dated header, `#view`, `#announcer`, `#undo-bar`, 5-tab bar, `<dialog id="panel-dialog">`. |
 | `styles.css` | Phone-first layout (390 px primary, safe down to 320 px) and 4 WCAG-checked theme token blocks (light, dark, light high contrast, dark high contrast). |
 | `app.js` | Hash-routed 5-tab controller (`inbox`, `queue`, `news`, `saved`, `sync`), event delegation, swipe delete wiring, auto-sync trigger, service worker registration. |
 | `tasks.js` | Pure task/project creation, normalization, sorting, filtering, and Markdown agent brief formatting. |
@@ -19,9 +19,9 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 | `ui.js` | HTML escaping, `#announcer` screen-reader helper, focus-preserving bottom sheet controller, single-flight tap guard, and Undo toast bar (`offerUndo`). |
 | `contrast.js` | Per-device high-contrast preference (`Match phone` / `On` / `Off`) backed by `localStorage` and `prefers-contrast: more`. |
 | `task-sheet.js` | Shared task row renderer, bottom-sheet editor, delete-with-undo helper, and touch swipe-left-to-delete gesture handler. |
-| `inbox-view.js` | Inbox tab: quick capture form (with Web Speech dictation where supported) + Inbox list with one-tap Queue. |
+| `inbox-view.js` | Inbox tab: quick capture form (with Web Speech dictation where supported) + Inbox list with one-tap Queue. Newest / Priority changes only the session’s list order; snoozed items stay separate. |
 | `queue-view.js` | Queue tab: Active / Finished lists and project filters. Active shows the number of unsnoozed items to copy after filtering, with unlinked sync setup below the tasks. A linked device keeps sync controls and errors above the list. Per-item Brief opens a preview without copying the rest of the queue. |
-| `saved-view.js` | Saved tab: live search + Status / Kind / Project filter chips across all items. |
+| `saved-view.js` | Saved tab: live search and a collapsible filter group across all items. Closing filters retains the selection and shows a count. Clearing the filter group keeps the search text. |
 | `news.js` | Pure AI news feed logic: `parseFeed` (validates version 1, keeps only http(s) links, clamps scores), `groupFeed` ("Try this in our stack" first, then ai-radar's category order, best score first), and `saveNewsItem` (an Inbox idea through `createTask`). |
 | `news-view.js` | News tab: day picker, Refresh, the grouped digest with Save to Inbox per item; caches each fetched day in the device-only DB so it shows offline; hint to Sync & Settings without a token. |
 | `sync-view.js` | Sync & Settings tab: GitHub Sync setup/actions, JSON backup export/import, project CRUD, and high contrast toggle. |
