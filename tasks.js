@@ -181,8 +181,9 @@ export function byPriorityThenNewest(a, b) {
   return byNewest(a, b);
 }
 
-export function inboxTasks(tasks) {
-  return (tasks || []).filter((t) => normalizeStatus(t.status) === "inbox").sort(byNewest);
+export function inboxTasks(tasks, order = "newest") {
+  return (tasks || []).filter((t) => normalizeStatus(t.status) === "inbox")
+    .sort(order === "priority" ? byPriorityThenNewest : byNewest);
 }
 
 export function doneTasks(tasks) {

@@ -23,8 +23,8 @@ All four modes (Light, Dark, Light High-Contrast, Dark High-Contrast) are locked
 
 ## 2. Typography Scale
 
-- **Font stack:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` with `-webkit-font-smoothing: antialiased`.
-- **Optical tracking:** `-0.025em` on headings (`h2` 26px bold, `.brand` 19px bold), `-0.01em` on card titles (`16px` semibold), clean untracked sentence/lower case for actions.
+- **Controls and reading text:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` with `-webkit-font-smoothing: antialiased`.
+- **Editorial type:** Native serif wordmark (31px), section titles (30px) and ruled composer (20px on a 28px baseline). Keep buttons, card titles, metadata and long notes in the system sans stack. No web fonts.
 - **Input floor:** All `<input>`, `<select>`, and `<textarea>` elements use `>= 16px` font size to prevent iOS Safari focus auto-zoom.
 - **Tabular numerals:** `font-variant-numeric: tabular-nums` on every count pill, tab badge, timestamp, AI News score, and Sync fact row.
 
@@ -33,6 +33,12 @@ All four modes (Light, Dark, Light High-Contrast, Dark High-Contrast) are locked
 - **Concentric corner radii:** Outer cards (`--radius: 20px`) -> inner controls (`12px`) -> metadata badges (`7px`); bottom sheets (`28px 28px 0 0`); floating tab capsule (`999px`).
 - **Tap targets:** Minimum `44×44px` on primary controls and tab buttons; `36–40px` minimum on compact inline row pills with comfortable spacing.
 - **Viewport discipline:** `overflow-x: clip` on `html, body`; `overscroll-behavior-y: none` for standalone iOS home-screen stability; `env(safe-area-inset-top/bottom)` breathing room everywhere.
+
+### Capture and review
+
+- One paper surface holds the kind selector, microphone, ruled title, optional notes, project, priority and both submission actions. At 900px and wider the list sits beside it; on phones capture comes first.
+- Show task kind as an icon plus text, priority as a word, and time in tabular figures. Sorting is local to the current session. Saved filters wrap rather than running offscreen, and the collapsed control indicates the number in use.
+- Empty Inbox and News illustrations are decorative SVG. Keep the explanation and next action in text.
 
 ## 4. Motion & Tactile Feedback
 

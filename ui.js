@@ -226,3 +226,22 @@ export function initUndoBar() {
     }
   });
 }
+
+/** Hand-drawn, 24-unit marks shared by the composer and task metadata. */
+const paths = {
+  idea: "M9 17c0-3-4-3.5-4-8a7 7 0 1 1 14 0c0 4.5-4 5-4 8ZM10 21h4M10 9a2 2 0 0 1 2-2",
+  task: "M19 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9M9 11l3 3 9-10",
+  bug: "M6 13a6 6 0 0 1 12 0v2a6 6 0 0 1-12 0ZM9 8V6a3 3 0 1 1 6 0v2M3 7l4 3m14-3-4 3M2 14h4m12 0h4M3 21l4-3m14 3-4-3M12 13v8",
+  folder: "M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
+  flag: "M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0",
+  down: "m6 9 6 6 6-6",
+  note: "M5 3h14a1 1 0 0 1 1 1v10l-7 7H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM13 21v-7h7M8 8h8M8 12h2",
+  arrow: "M4 12h16m-7-7 7 7-7 7",
+  bookmark: "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z",
+  filters: "M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7ZM13 14h4v6h-4Z",
+  copy: "M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM15 5V3H3v12h2",
+  sort: "M3 5h15M3 11h9M3 17h5m10-7v11m-4-4 4 4 4-4",
+};
+export function mark(name) {
+  return `<svg class="mark" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
+}
