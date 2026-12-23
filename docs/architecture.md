@@ -19,13 +19,19 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 | `ui.js` | HTML escaping, `#announcer` screen-reader helper, focus-preserving bottom sheet controller, single-flight tap guard, and Undo toast bar (`offerUndo`). |
 | `contrast.js` | Per-device high-contrast preference (`Match phone` / `On` / `Off`) backed by `localStorage` and `prefers-contrast: more`. |
 | `task-sheet.js` | Shared task row renderer, bottom-sheet editor, delete-with-undo helper, and touch swipe-left-to-delete gesture handler. |
-| `inbox-view.js` | Inbox tab: quick capture form (with Web Speech dictation where supported) + Inbox list with one-tap Queue. Newest / Priority changes only the session’s list order; snoozed items stay separate. |
+| `inbox-view.js` | Inbox tab: quick capture form (with Web Speech dictation where supported) + destination-specific lists (Inbox or Reminders). Newest / Priority changes only the session’s list order; snoozed items stay separate. |
 | `queue-view.js` | Queue tab: Active / Finished lists and project filters. Active shows the number of unsnoozed items to copy after filtering, with unlinked sync setup below the tasks. A linked device keeps sync controls and errors above the list. Per-item Brief opens a preview without copying the rest of the queue. |
 | `saved-view.js` | Saved tab: live search and a collapsible filter group across all items. Closing filters retains the selection and shows a count. Clearing the filter group keeps the search text. |
 | `news.js` | Pure AI news feed logic: `parseFeed` (validates version 1, keeps only http(s) links, clamps scores), `groupFeed` ("Try this in our stack" first, then ai-radar's category order, best score first), and `saveNewsItem` (an Inbox idea through `createTask`). |
 | `news-view.js` | News tab: day picker, Refresh, the grouped digest with Save to Inbox per item; caches each fetched day in the device-only DB so it shows offline; hint to Sync & Settings without a token. |
 | `sync-view.js` | Sync & Settings tab: GitHub Sync setup/actions, JSON backup export/import, project CRUD, and high contrast toggle. |
 | `sw.js` | Offline service worker (bump `CACHE` when the shell changes) precaching all shell assets; network-first (`cache: "no-cache"`) with offline cache fallback. |
+
+## Capture destinations
+
+Inbox opens on **For agent**: Save keeps an item in Inbox; Queue for Agent sends it to the queue. **For me** creates a checklist item with Add reminder, not a scheduled alert. Done moves it to Checked off; Undo returns it to Reminders. Tap an item and change **List / status** to move it between lists. The Inbox badge counts unsnoozed items from both lists.
+
+Personal items use the existing `tasks` store with status `reminder` or `checked`. Both sync and appear in JSON backups. The bridge omits them from `list` and `INBOX.md` and rejects `brief` and `update` for them. **For me is not a privacy boundary:** `pull` still writes the full backup to `tasks.json`.
 
 ## AI News feed
 
@@ -46,6 +52,6 @@ ai-radar (a separate private project on the Mac) publishes each morning's AI new
 
 ## One-item handoff
 
-Dictate in Inbox (or use the keyboard), correct the text and choose Queue for Agent. A new dictation appends to the current draft; typing ends recognition. Queue → Brief shows the project and original title before copying a prompt. Clipboard refusal selects the text for manual copy. This is local formatting, not an AI request.
+Under For agent, dictate in Inbox (or use the keyboard), correct the text and choose Queue for Agent. A new dictation appends to the current draft; typing ends recognition. Queue → Brief shows the project and original title before copying a prompt. Clipboard refusal selects the text for manual copy. This is local formatting, not an AI request.
 
 After sync, the Mac equivalent is `node scripts/shiori-bridge.mjs brief <id>`. It reads the existing private backup via the same GitHub client as list and applies the sync merge rules for duplicate records and deletions before selecting the exact ID. Both paths use `buildBrief` in tasks.js, exclude snoozed and non-active items, and never mark work done. Phone and Mac can differ while unsynced or across local date boundaries. Treat stdout and clipboard contents as private.

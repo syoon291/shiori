@@ -11,6 +11,7 @@ import { renderTaskRow } from "./task-sheet.js";
 import { syncErrorNotice } from "./sync-view.js";
 
 let order = "newest";
+let personal = false;
 let rerender = () => {};
 export function setInboxRerender(fn) { rerender = fn; }
 
@@ -54,23 +55,32 @@ export async function inboxView(tasksPromise) {
   if (sortedProjects.length && !sortedProjects.some((p) => p.id === draft.project)) {
     draft.project = sortedProjects[0].id;
   }
-  const { active: items, snoozed } = splitSnoozed(inboxTasks(tasks, order));
+  const inbox = splitSnoozed(inboxTasks(tasks, order));
+  const reminders = splitSnoozed(inboxTasks(tasks, order, true));
+  const { active: items, snoozed } = personal ? reminders : inbox;
+  const checked = personal ? tasks.filter(t => t.status === "checked")
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) : [];
   const hasSpeech = !!SpeechRec();
 
   return `
     ${notice}
     <div class="inbox-layout">
       <section class="card capture-card" aria-label="Quick capture">
-        <form class="capture-form" data-form="quick-capture">
+        <form class="capture-form" data-form="quick-capture" data-destination="${personal ? "me" : "agent"}">
+          <div class="seg-tabs destination" role="group" aria-label="Who will act?">
+            <button type="button" data-act="destination" data-v="agent" aria-pressed="${!personal}">For agent <span class="seg-count">${inbox.active.length}</span></button>
+            <button type="button" data-act="destination" data-v="me" aria-pressed="${personal}">For me <span class="seg-count">${reminders.active.length}</span></button>
+          </div>
           <div class="capture-controls">
+            ${personal ? `<strong class="personal-label">${mark("task")}My reminders</strong>` : `
             <div class="kind-pills" role="group" aria-label="Kind">
               ${KINDS.map(k => `<button type="button" class="pill kind-${k}" data-act="cap-kind" data-v="${k}" aria-pressed="${draft.kind === k}">${mark(k)}${esc(KIND_LABELS[k])}</button>`).join("")}
-            </div>
+            </div>`}
             ${hasSpeech ? `<button type="button" class="icon-btn mic" data-act="voice-toggle" aria-label="${listening ? "Stop dictation" : "Dictate title"}" aria-pressed="${listening}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>` : ""}
           </div>
           <div class="capture-row">
             <label class="visually-hidden" for="capture-title">Title</label>
-            <textarea id="capture-title" name="title" rows="4" data-autogrow data-autogrow-max="440" placeholder="What’s on your mind?" autocomplete="off" required>${esc(draft.title)}</textarea>
+            <textarea id="capture-title" name="title" rows="4" data-autogrow data-autogrow-max="440" placeholder="${personal ? "What do you need to do?" : "What’s on your mind?"}" autocomplete="off" required>${esc(draft.title)}</textarea>
           </div>
           ${voiceMsg ? `<p id="voice-msg" class="hint" role="status">${esc(voiceMsg)}</p>` : ""}
           ${draft.notesOpen ? `
@@ -95,16 +105,17 @@ export async function inboxView(tasksPromise) {
             </label>
             <button type="button" class="link-btn notes-toggle${draft.notes.trim() ? " has-notes" : ""}" aria-expanded="${draft.notesOpen}" data-act="cap-notes">${mark("note")}Notes${draft.notes.trim() ? ' <span class="visually-hidden">added</span>' : ""}</button>
           </div>
+          ${personal ? `<button type="submit" class="btn" data-submit-status="reminder">${mark("task")}Add reminder</button>` : `
           <div class="capture-actions">
             <button type="submit" class="btn ghost" data-submit-status="inbox">${mark("bookmark")}Save</button>
             <button type="submit" class="btn" data-submit-status="queued">Queue for Agent${mark("arrow")}</button>
-          </div>
+          </div>`}
         </form>
       </section>
 
       <section class="inbox-list" aria-labelledby="inbox-title">
         <div class="section-head">
-          <h2 id="inbox-title">Inbox</h2>
+          <h2 id="inbox-title">${personal ? "Reminders" : "Inbox"}</h2>
           <span class="count-pill">${items.length}</span>
           ${items.length > 1 ? `<button type="button" class="link-btn sort-inbox" data-act="sort-inbox" aria-label="${order === "priority" ? "Priority first. Sort by newest" : "Newest first. Sort by priority"}">${mark("sort")}${order === "priority" ? "Priority" : "Newest"}</button>` : ""}
         </div>
@@ -113,6 +124,7 @@ export async function inboxView(tasksPromise) {
             ${items.map((t) => renderTaskRow(t, sortedProjects, { mode: "inbox" })).join("")}
           </ul>
           <p class="hint list-tip">Tap to edit · Swipe left to delete</p>` : `
+          ${personal ? `<p class="hint">Nothing left to do. Add a reminder above.</p>` : `
           <div class="empty paper-empty">
             <svg viewBox="0 0 180 100" aria-hidden="true">
               <ellipse cx="92" cy="89" rx="49" ry="3" fill="var(--line)" opacity=".42"/>
@@ -124,7 +136,12 @@ export async function inboxView(tasksPromise) {
             </svg>
             <p><strong>A clear page.</strong></p>
             <p class="hint">Save a thought here or send it straight to the queue.</p>
-          </div>`}
+          </div>`}`}
+        ${checked.length ? `
+          <details class="snoozed-fold" open>
+            <summary>Checked off <span class="count-pill">${checked.length}</span></summary>
+            <ul class="task-list">${checked.map(t => renderTaskRow(t, sortedProjects)).join("")}</ul>
+          </details>` : ""}
         ${snoozed.length ? `
           <details class="snoozed-fold">
             <summary>Snoozed <span class="count-pill">${snoozed.length}</span></summary>
@@ -166,11 +183,13 @@ export async function handleInboxSubmit(form, submitter) {
   voiceMsg = "";
   const title = (form.elements.title?.value || "").trim();
   if (!title) return true;
-  const status = submitter?.dataset?.submitStatus === "queued" ? "queued" : "inbox";
+  // Ignore a stale form while switching destinations and awaiting IndexedDB.
+  if ((form.dataset.destination === "me") !== personal) return true;
+  const status = personal ? "reminder" : submitter?.dataset?.submitStatus === "queued" ? "queued" : "inbox";
   const task = createTask({
     title,
     notes: draft.notesOpen ? (form.elements.notes?.value || "") : draft.notes,
-    kind: draft.kind,
+    kind: personal ? "task" : draft.kind,
     priority: form.elements.priority?.value || draft.priority,
     project: form.elements.project?.value || draft.project,
     status,
@@ -180,7 +199,7 @@ export async function handleInboxSubmit(form, submitter) {
   draft.notes = "";
   draft.notesOpen = false;
   await rerender();
-  announce(status === "queued" ? `Queued "${task.title}" for agent.` : `Saved "${task.title}" to Inbox.`);
+  announce(status === "reminder" ? "Added to Reminders." : status === "queued" ? `Queued "${task.title}" for agent.` : `Saved "${task.title}" to Inbox.`);
   document.getElementById("capture-title")?.focus();
   return true;
 }
@@ -241,6 +260,12 @@ function toggleVoice() {
 }
 
 export async function handleInboxClick(act, el) {
+  if (act === "destination") {
+    personal = el.dataset.v === "me";
+    await rerender();
+    document.querySelector('[data-act="destination"][aria-pressed="true"]')?.focus({ preventScroll: true });
+    return true;
+  }
   if (act === "sort-inbox") {
     order = order === "newest" ? "priority" : "newest";
     await rerender();

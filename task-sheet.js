@@ -4,7 +4,7 @@ import * as db from "./db.js";
 import {
   KINDS, STATUSES, PRIORITIES,
   KIND_LABELS, STATUS_LABELS, PRIORITY_LABELS,
-  normalizeTask, updateTask, projectName, relativeTime, isSnoozed, snoozeDate,
+  normalizeTask, updateTask, projectName, relativeTime, isReminder, isSnoozed, snoozeDate,
 } from "./tasks.js";
 import { mark, esc, openPanel, closePanel, closeBtn, announce, offerUndo } from "./ui.js";
 
@@ -15,7 +15,7 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   const t = normalizeTask(raw);
   const pName = projectName(projects, t.project);
   const rel = relativeTime(t.updatedAt || t.createdAt);
-  const snoozed = isSnoozed(t);
+  const snoozed = t.status !== "checked" && isSnoozed(t);
   const showStatus = mode === "saved" || mode === "done" || t.status === "in_progress";
 
   let actions = "";
@@ -24,6 +24,12 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
       <div class="task-side">
         <button type="button" class="pill-action ghost" data-act="task-wake" data-id="${esc(t.id)}" aria-label="Wake ${esc(t.title)}">Wake</button>
       </div>`;
+  } else if (isReminder(t)) {
+    const checked = t.status === "checked";
+    actions = `<div class="task-side">
+      <button type="button" class="pill-action good" data-act="task-${checked ? "uncheck" : "check"}" data-id="${esc(t.id)}"
+        aria-label="${checked ? "Undo" : "Done"}: ${esc(t.title)}">${checked ? "Undo" : "Done"}</button>
+    </div>`;
   } else if (mode === "inbox") {
     actions = `
       <div class="task-side">
@@ -54,7 +60,7 @@ export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
   return `
     <li class="task-swipe" data-task-id="${esc(t.id)}">
       <div class="swipe-bg" aria-hidden="true"><span>Delete</span></div>
-      <div class="task-card${t.status === "done" && mode !== "done" ? " is-done" : ""}${mode === "done" ? " is-finished" : ""}${t.status === "in_progress" ? " is-active" : ""}">
+      <div class="task-card${(t.status === "done" || t.status === "checked") && mode !== "done" ? " is-done" : ""}${mode === "done" ? " is-finished" : ""}${t.status === "in_progress" ? " is-active" : ""}">
         <div class="task-row">
           <button type="button" class="task-main" data-act="task-edit" data-id="${esc(t.id)}">
             <span class="task-meta">
@@ -92,6 +98,13 @@ export async function deleteTaskWithUndo(taskId) {
 export async function setTaskStatus(taskId, nextStatus) {
   const task = await db.get("tasks", taskId);
   if (!task) return;
+  // A sync may have moved the item since this row was rendered. Only an
+  // explicit edit in List / status should move it between destinations.
+  if (isReminder(task) !== isReminder({ status: nextStatus })) {
+    await rerender();
+    announce("This item changed lists. Open it to review.");
+    return;
+  }
   const updated = updateTask(task, { status: nextStatus, snoozedUntil: "" });
   await db.put("tasks", updated);
   await rerender();
@@ -145,7 +158,7 @@ export async function openTaskSheet(taskId) {
           </select>
         </label>
         <label class="field">
-          <span>Status</span>
+          <span>List / status</span>
           <select name="status">
             ${STATUSES.map((s) => `<option value="${s}"${t.status === s ? " selected" : ""}>${esc(STATUS_LABELS[s])}</option>`).join("")}
           </select>

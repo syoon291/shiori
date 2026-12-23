@@ -36,7 +36,7 @@ All four modes (Light, Dark, Light High-Contrast, Dark High-Contrast) are locked
 
 ### Capture and review
 
-- One paper surface holds the kind selector, microphone, ruled title, optional notes, project, priority and both submission actions. At 900px and wider the list sits beside it; on phones capture comes first.
+- Lead the paper surface with For agent / For me and active counts. Keep the microphone, ruled title, optional notes, project and priority in both modes. For agent shows the kind selector and Save / Queue for Agent; For me shows My reminders and one Add reminder button. At 900px and wider the list sits beside it; on phones capture comes first.
 - Show task kind as an icon plus text, priority as a word, and time in tabular figures. Sorting is local to the current session. Saved filters wrap rather than running offscreen, and the collapsed control indicates the number in use.
 - Empty Inbox and News illustrations are decorative SVG. Keep the explanation and next action in text.
 
