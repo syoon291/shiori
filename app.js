@@ -37,7 +37,7 @@ async function updateBadges(tasks) {
   if (storeError) return;
   try {
     const list = tasks ?? await db.getAll("tasks");
-    const inboxN = list.filter((t) => t.status === "inbox" && !isSnoozed(t)).length;
+    const inboxN = list.filter((t) => (t.status === "inbox" || t.status === "reminder") && !isSnoozed(t)).length;
     const queueN = list.filter((t) => (t.status === "queued" || t.status === "in_progress") && !isSnoozed(t)).length;
     const setBadge = (tab, n) => {
       const el = document.querySelector(`.tabs button[data-tab="${tab}"] .tab-badge`);
@@ -131,6 +131,8 @@ view.addEventListener("click", (e) => {
     if (act === "sync-notice-hide") { await hideSyncNotice(); await render(); return; }
     if (act === "task-edit") { await openTaskSheet(el.dataset.id); return; }
     if (act === "task-queue") { await setTaskStatus(el.dataset.id, "queued"); return; }
+    if (act === "task-check") { await setTaskStatus(el.dataset.id, "checked"); return; }
+    if (act === "task-uncheck") { await setTaskStatus(el.dataset.id, "reminder"); return; }
     if (act === "task-done") { await setTaskStatus(el.dataset.id, "done"); return; }
     if (act === "task-inbox") { await setTaskStatus(el.dataset.id, "inbox"); return; }
     if (act === "task-wake") { await wakeTask(el.dataset.id); return; }

@@ -4,7 +4,7 @@
 import { buildBackup, parseBackup } from "../backup.js";
 import { KEY_PATHS } from "../db.js";
 import {
-  STATUSES, KINDS, PRIORITIES,
+  AGENT_STATUSES as STATUSES, isReminder, KINDS, PRIORITIES,
   KIND_LABELS, PRIORITY_LABELS, STATUS_LABELS,
   createTask, normalizeTask, normalizeKind, normalizePriority, normalizeStatus, normalizeSnooze,
   queueTasks, inboxTasks, doneTasks, splitSnoozed, isSnoozed, filterTasks, projectName, updateTask,
@@ -155,7 +155,7 @@ export function formatInboxMarkdown(stores, { now = new Date() } = {}) {
 export function formatTaskList(tasks, projects = [], { status = "all", project = "all", kind = "all", now = new Date() } = {}) {
   const normStatus = status && status !== "all" ? normalizeStatus(status) : "all";
   const normKind = kind && kind !== "all" ? normalizeKind(kind) : "all";
-  let list = filterTasks(tasks.map(normalizeTask), { status: normStatus, project: project || "all", kind: normKind });
+  let list = filterTasks(tasks.map(normalizeTask).filter(t => !isReminder(t)), { status: normStatus, project: project || "all", kind: normKind });
   if (normStatus === "queued" || normStatus === "in_progress") {
     list = queueTasks(list);
   }
@@ -205,6 +205,7 @@ export function applyTaskUpdate(stores, idQuery, { status, note, snooze, now = n
   }
 
   const target = matches[0];
+  if (isReminder(target)) throw new Error("Personal reminders cannot be updated by the agent.");
   const patch = {};
   if (status !== undefined) {
     patch.status = status;

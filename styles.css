@@ -430,6 +430,11 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
   transition: transform .22s var(--spring-snappy), background-color .16s ease, color .16s ease;
 }
 .seg-tabs button:active { transform: scale(.965); }
+.destination { margin-bottom: 0; }
+.destination button { min-height: 44px; padding-inline: 4px; }
+.personal-label { display: flex; align-items: center; gap: 6px; color: var(--good); font-size: 15px; min-height: 40px; }
+.personal-label svg { width: 20px; height: 20px; }
+.seg-tabs button[aria-pressed="true"],
 .seg-tabs button[aria-selected="true"] {
   background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgb(29 25 22 / .12);
 }

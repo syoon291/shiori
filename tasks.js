@@ -3,11 +3,13 @@
 // and in the browser.
 
 export const KINDS = ["idea", "task", "bug"];
-export const STATUSES = ["inbox", "queued", "in_progress", "done"];
+export const AGENT_STATUSES = ["inbox", "queued", "in_progress", "done"];
+export const STATUSES = [...AGENT_STATUSES, "reminder", "checked"];
+export const isReminder = t => t.status === "reminder" || t.status === "checked";
 export const PRIORITIES = ["now", "next", "later"];
 
 export const KIND_LABELS = { idea: "Idea", task: "Task", bug: "Bug" };
-export const STATUS_LABELS = { inbox: "Inbox", queued: "Queued", in_progress: "In progress", done: "Done" };
+export const STATUS_LABELS = { inbox: "Inbox", queued: "Queued", in_progress: "In progress", done: "Done", reminder: "Reminder", checked: "Checked off" };
 export const PRIORITY_LABELS = { now: "Now", next: "Next", later: "Later" };
 export const PRIORITY_RANK = { now: 0, next: 1, later: 2 };
 
@@ -181,8 +183,8 @@ export function byPriorityThenNewest(a, b) {
   return byNewest(a, b);
 }
 
-export function inboxTasks(tasks, order = "newest") {
-  return (tasks || []).filter((t) => normalizeStatus(t.status) === "inbox")
+export function inboxTasks(tasks, order = "newest", personal = false) {
+  return (tasks || []).filter((t) => normalizeStatus(t.status) === (personal ? "reminder" : "inbox"))
     .sort(order === "priority" ? byPriorityThenNewest : byNewest);
 }
 
