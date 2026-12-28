@@ -1,10 +1,17 @@
+---
+owns:
+  - styles.css
+  - scripts/contrast.mjs
+status: current
+---
+
 # shiori — Design System (`DESIGN.md`)
 
 Apple-native, tactile, zero-dependency phone-first PWA design contract for `shiori` (`390×844` primary, `320×568` floor). Combines Apple HIG / iOS 26 Liquid Glass material craft with `shiori`'s warm editorial bookmark palette and automated WCAG contrast floors (`scripts/contrast.mjs`).
 
 ## 1. Palette & Surface Tokens (Contrast-Verified)
 
-All four modes (Light, Dark, Light High-Contrast, Dark High-Contrast) are locked in `styles.css` and enforced by `npm run check`:
+The [contrast check](../scripts/contrast.mjs) verifies all four modes in `styles.css`. See the [test manifest](../.claude/test-manifest.json) for the full check.
 
 | Token | Light | Dark | Role |
 |---|---|---|---|

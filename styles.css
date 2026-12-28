@@ -628,9 +628,8 @@ dialog[open]::backdrop {
   color: var(--accent-deep);
   background: var(--accent-soft);
 }
-.tab-icon { position: relative; display: grid; place-items: center; }
+.tab-icon { display: inline-flex; align-items: center; gap: 2px; }
 .tab-badge {
-  position: absolute; top: -4px; right: -11px;
   min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px;
   background: var(--accent); color: var(--accent-ink);
   font-style: normal; font-size: 10px; font-weight: 700; line-height: 17px; text-align: center;
