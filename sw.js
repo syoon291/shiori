@@ -1,6 +1,7 @@
-// Offline support: the app shell is cached on install, then every same-origin
+// Offline support: the app shell is cached on install, then every in-scope
 // GET is served network first (fresh code when online), cache when offline or slow.
-const CACHE = "shiori-v10";
+const VERSION = 11;
+const CACHE = "shiori-v" + VERSION;
 const NET_TIMEOUT_MS = 2500;
 const SHELL = ["./", "index.html", "styles.css", "app.js", "db.js", "tasks.js", "merge.js", "backup.js", "sync.js", "ui.js", "contrast.js", "task-sheet.js", "inbox-view.js", "queue-view.js", "saved-view.js", "sync-view.js", "news.js", "news-view.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
@@ -13,10 +14,16 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// CacheStorage is shared by every app on the host, even across worker scopes.
+function isOldShell(key) {
+  const match = /^shiori-v(\d+)$/.exec(key);
+  return match && Number(match[1]) < VERSION;
+}
+
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter(isOldShell).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -29,10 +36,19 @@ function fetchWithTimeout(request, ms) {
     .finally(() => { if (timer !== null) clearTimeout(timer); });
 }
 
+async function fromCache(request) {
+  const hit = await caches.match(request, { cacheName: CACHE, ignoreSearch: true });
+  if (hit) return hit;
+  if (request.mode === "navigate") {
+    const shell = await caches.match("index.html", { cacheName: CACHE });
+    if (shell) return shell;
+  }
+  return Response.error();
+}
+
 self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  // Only this site's files: GitHub API calls (sync) always go straight to the network.
-  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // Leave API calls and neighboring apps on the same host alone.
+  if (e.request.method !== "GET" || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith(
     fetchWithTimeout(e.request, NET_TIMEOUT_MS)
       .then((res) => {
@@ -42,6 +58,6 @@ self.addEventListener("fetch", (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || (e.request.mode === "navigate" ? caches.match("index.html") : Response.error())))
+      .catch(() => fromCache(e.request))
   );
 });

@@ -1,3 +1,13 @@
+---
+owns:
+  - index.html
+  - "*.js"
+  - manifest.webmanifest
+  - "scripts/*.mjs"
+  - "tests/*.mjs"
+status: current
+---
+
 # Architecture
 
 `shiori` is a zero-dependency Progressive Web App (plain HTML, CSS, and ES modules) paired with a local Node 20+ CLI bridge for Mac coding agents.
@@ -8,7 +18,7 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 
 | File | Responsibility |
 | --- | --- |
-| `index.html` | App shell, strict CSP, PWA meta tags, sticky dated header, `#view`, `#announcer`, `#undo-bar`, 5-tab bar, `<dialog id="panel-dialog">`. |
+| `index.html` | App shell, strict CSP, PWA meta tags, sticky dated header, `#view`, `#announcer`, `#undo-bar`, 5-tab bar with visible Inbox and Queue counts included in each button’s accessible name, `<dialog id="panel-dialog">`. |
 | `styles.css` | Phone-first layout (390 px primary, safe down to 320 px) and 4 WCAG-checked theme token blocks (light, dark, light high contrast, dark high contrast). |
 | `app.js` | Hash-routed 5-tab controller (`inbox`, `queue`, `news`, `saved`, `sync`), event delegation, swipe delete wiring, auto-sync trigger, service worker registration. |
 | `tasks.js` | Pure task/project creation, normalization, sorting, filtering, and Markdown agent brief formatting. |
@@ -25,7 +35,7 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 | `news.js` | Pure AI news feed logic: `parseFeed` (validates version 1, keeps only http(s) links, clamps scores), `groupFeed` ("Try this in our stack" first, then ai-radar's category order, best score first), and `saveNewsItem` (an Inbox idea through `createTask`). |
 | `news-view.js` | News tab: day picker, Refresh, the grouped digest with Save to Inbox per item; caches each fetched day in the device-only DB so it shows offline; hint to Sync & Settings without a token. |
 | `sync-view.js` | Sync & Settings tab: GitHub Sync setup/actions, JSON backup export/import, project CRUD, and high contrast toggle. |
-| `sw.js` | Offline service worker (bump `CACHE` when the shell changes) precaching all shell assets; network-first (`cache: "no-cache"`) with offline cache fallback. |
+| `sw.js` | Precaches the app shell (bump `VERSION` when it changes). Handles only in-scope GETs, trying the network first and falling back to the current shell cache. Activation removes only older `shiori-v<number>` caches. |
 
 ## Capture destinations
 
@@ -42,7 +52,7 @@ ai-radar (a separate private project on the Mac) publishes each morning's AI new
 | File | Responsibility |
 | --- | --- |
 | `scripts/bridge-lib.mjs` | Pure CLI arg parsing, payload validation, `INBOX.md` Markdown digest formatting, CLI list formatting, task creation (`applyTaskAdd`), and task status/`agentNote` updates. |
-| `scripts/shiori-bridge.mjs` | Zero-dependency Node CLI calling `gh api` against `syoon291/shiori-data` (`app/tasks.json`) for `pull`, `list`, `brief`, `add`, and `update` (with 3-attempt SHA conflict retry). |
+| `scripts/shiori-bridge.mjs` | Zero-dependency Node CLI using the GitHub CLI to access the private task file for `pull`, `list`, `brief`, `add`, and `update`. Retries SHA conflicts up to three times. |
 
 ## Verification & Deployment
 
