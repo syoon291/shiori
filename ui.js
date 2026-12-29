@@ -8,8 +8,18 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", 
 export function autoGrow(el, maxPx = 440) {
   if (!el || el.tagName !== "TEXTAREA") return;
   const limit = Number(el.dataset?.autogrowMax || maxPx) || maxPx;
+  const winX = typeof globalThis.scrollX === "number" ? globalThis.scrollX : null;
+  const winY = typeof globalThis.scrollY === "number" ? globalThis.scrollY : null;
+  const sheet = el.closest?.(".sheet") || null;
+  const sheetTop = sheet ? sheet.scrollTop : null;
+  const taTop = typeof el.scrollTop === "number" ? el.scrollTop : null;
   el.style.height = "auto";
   el.style.height = `${Math.min(el.scrollHeight, limit)}px`;
+  if (taTop !== null && el.scrollTop !== taTop) el.scrollTop = taTop;
+  if (sheet && sheetTop !== null && sheet.scrollTop !== sheetTop) sheet.scrollTop = sheetTop;
+  if (winX !== null && winY !== null && typeof globalThis.scrollTo === "function" && (globalThis.scrollX !== winX || globalThis.scrollY !== winY)) {
+    globalThis.scrollTo(winX, winY);
+  }
 }
 
 export function syncTextareas(root = document) {
@@ -24,6 +34,7 @@ export function announce(text) {
   clearTimeout(announceTimer);
   el.textContent = "";
   announceTimer = setTimeout(() => { el.textContent = text; }, 120);
+  announceTimer?.unref?.();
 }
 
 export function newId() {
@@ -113,12 +124,14 @@ export function initPanel() {
     if (!el || !p.contains(el)) return;
     if (el.dataset.act === "close") { closePanel(); return; }
     const h = handlers;
-    singleFlight(busyEls, el, () => h.click?.(el.dataset.act, el, e));
+    singleFlight(busyEls, el, () => h.click?.(el.dataset.act, el, e))
+      ?.catch((err) => globalThis.alert?.(`That did not work: ${err.message}`));
   });
   p.addEventListener("submit", (e) => {
     e.preventDefault();
     const h = handlers;
-    singleFlight(busyEls, e.target, () => h.submit?.(e.target, e));
+    singleFlight(busyEls, e.target, () => h.submit?.(e.target, e))
+      ?.catch((err) => globalThis.alert?.(`That did not work: ${err.message}`));
   });
   p.addEventListener("input", (e) => {
     if (e.target?.matches?.("textarea[data-autogrow]")) autoGrow(e.target);
@@ -142,8 +155,11 @@ export function initPanel() {
   let drag = null;
   d.addEventListener("touchstart", (e) => {
     if (!d.open || e.touches.length !== 1) return;
-    const onGrabber = Boolean(e.target.closest(".sheet-grabber-wrap"));
-    if (!onGrabber && (p.scrollTop > 0 || e.target.closest("textarea, input, select"))) return;
+    const target = e.target?.closest ? e.target : e.target?.parentElement;
+    const onGrabber = Boolean(target?.closest(".sheet-grabber-wrap"));
+    if (!onGrabber && (p.scrollTop > 0 || target?.closest("textarea, input, select"))) return;
+    const scrollable = !onGrabber && target?.closest(".brief-title");
+    if (scrollable && scrollable.scrollTop > 0) return;
     const t = e.touches[0];
     drag = { y0: t.clientY, dy: 0, t0: Date.now(), active: onGrabber };
   }, { passive: true });
@@ -222,7 +238,7 @@ export function initUndoBar() {
       singleFlight(busyEls, btn, async () => {
         await fn();
         announce("Restored.");
-      });
+      })?.catch((err) => globalThis.alert?.(`That did not work: ${err.message}`));
     }
   });
 }

@@ -26,16 +26,16 @@ See the [phone design specification](DESIGN.md) and [release entries](worklog/) 
 | `merge.js` | Pure record-by-record merge (`mergeStores`, `diffStores`, `withTombstones`, `editedMs`) keeping newer edits and propagating deletions via tombstones. |
 | `backup.js` | Pure JSON backup serialization (`buildBackup`) and strict schema/keyPath validation (`parseBackup`). |
 | `sync.js` | Pure GitHub Contents API client scoped strictly to `syoon291/shiori-data`: reads and writes `app/tasks.json` with SHA conflict retry and token hygiene, and reads (GET only) the AI news feed at `radar/latest.json`, `radar/<YYYY-MM-DD>.json` and the `radar/` listing. |
-| `ui.js` | HTML escaping, `#announcer` screen-reader helper, focus-preserving bottom sheet controller, single-flight tap guard, and Undo toast bar (`offerUndo`). |
+| `ui.js` | HTML escaping, scroll-preserving textarea `autoGrow`, `#announcer` screen-reader helper, focus-preserving bottom sheet controller (ignoring touches inside inputs/textareas), single-flight tap guard, and Undo toast bar (`offerUndo`). |
 | `contrast.js` | Per-device high-contrast preference (`Match phone` / `On` / `Off`) backed by `localStorage` and `prefers-contrast: more`. |
 | `task-sheet.js` | Shared task row renderer, bottom-sheet editor, delete-with-undo helper, and touch swipe-left-to-delete gesture handler. |
 | `inbox-view.js` | Inbox tab: quick capture form (with Web Speech dictation where supported) + destination-specific lists (Inbox or Reminders). Newest / Priority changes only the session’s list order; snoozed items stay separate. |
-| `queue-view.js` | Queue tab: Active / Finished lists and project filters. Active shows the number of unsnoozed items to copy after filtering, with unlinked sync setup below the tasks. A linked device keeps sync controls and errors above the list. Per-item Brief opens a preview without copying the rest of the queue. |
+| `queue-view.js` | Queue tab: Active / Finished lists and project filters. Active shows the number of unsnoozed items to copy after filtering, with unlinked sync setup below the tasks. A linked device keeps sync controls and errors above the list. Per-item Brief opens a preview without copying the rest of the queue, and both queue and per-item brief actions single-flight and select recoverable text when clipboard access is refused. |
 | `saved-view.js` | Saved tab: live search and a collapsible filter group across all items. Closing filters retains the selection and shows a count. Clearing the filter group keeps the search text. |
 | `news.js` | Pure AI news feed logic: `parseFeed` (validates version 1, keeps only http(s) links, clamps scores), `groupFeed` ("Try this in our stack" first, then ai-radar's category order, best score first), and `saveNewsItem` (an Inbox idea through `createTask`). |
 | `news-view.js` | News tab: day picker, Refresh, the grouped digest with Save to Inbox per item; caches each fetched day in the device-only DB so it shows offline; hint to Sync & Settings without a token. |
 | `sync-view.js` | Sync & Settings tab: GitHub Sync setup/actions, JSON backup export/import, project CRUD, and high contrast toggle. |
-| `sw.js` | Precaches the app shell (bump `VERSION` when it changes). Handles only in-scope GETs, trying the network first and falling back to the current shell cache. Activation removes only older `shiori-v<number>` caches. |
+| `sw.js` | Precaches the app shell in `shiori-v12` (bump `VERSION` when it changes). Handles only in-scope GETs, trying the network first and falling back to the current shell cache. Activation removes only older `shiori-v<number>` caches. |
 
 ## Capture destinations
 
@@ -57,7 +57,7 @@ ai-radar (a separate private project on the Mac) publishes each morning's AI new
 ## Verification & Deployment
 
 - `scripts/check.mjs` + `scripts/contrast.mjs` verify JS syntax, manifest/icons, `sw.js` precache completeness, strict CSP, `pages.yml` staging completeness, and WCAG contrast floors.
-- `tests/*.test.mjs` run via `node --test` with zero external packages.
+- `tests/*.test.mjs` run via `node --test` with zero external packages (including `tests/mobile-regression.test.mjs` covering multiline capture/edit, clipboard denial recovery, personal reminder isolation, repeated-tap single-flight handoffs, and IndexedDB reload persistence).
 - `.github/workflows/ci.yml` verifies pull requests; `.github/workflows/pages.yml` stages only the app shell into `_site/` and deploys `main` to GitHub Pages.
 
 ## One-item handoff

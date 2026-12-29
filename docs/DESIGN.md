@@ -45,6 +45,7 @@ The [contrast check](../scripts/contrast.mjs) verifies all four modes in `styles
 
 - Lead the paper surface with For agent / For me and active counts. Keep the microphone, ruled title, optional notes, project and priority in both modes. For agent shows the kind selector and Save / Queue for Agent; For me shows My reminders and one Add reminder button. At 900px and wider the list sits beside it; on phones capture comes first.
 - Show task kind as an icon plus text, priority as a word, and time in tabular figures. Sorting is local to the current session. Saved filters wrap rather than running offscreen, and the collapsed control indicates the number in use.
+- Keep Queue brief previews full-width and selectable in a read-only textarea (16px type, 180px minimum height, 38dvh maximum). If clipboard access fails, select the text for manual copying.
 - Empty Inbox and News illustrations are decorative SVG. Keep the explanation and next action in text.
 
 ## 4. Motion & Tactile Feedback

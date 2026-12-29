@@ -6,9 +6,10 @@ import {
   KIND_LABELS, STATUS_LABELS, PRIORITY_LABELS,
   normalizeTask, updateTask, projectName, relativeTime, isReminder, isSnoozed, snoozeDate,
 } from "./tasks.js";
-import { mark, esc, openPanel, closePanel, closeBtn, announce, offerUndo } from "./ui.js";
+import { mark, esc, openPanel, closePanel, closeBtn, announce, offerUndo, singleFlight } from "./ui.js";
 
 let rerender = () => {};
+const statusBusy = new Set();
 export function setTaskSheetRerender(fn) { rerender = fn; }
 
 export function renderTaskRow(raw, projects, { mode = "inbox" } = {}) {
@@ -96,19 +97,21 @@ export async function deleteTaskWithUndo(taskId) {
 }
 
 export async function setTaskStatus(taskId, nextStatus) {
-  const task = await db.get("tasks", taskId);
-  if (!task) return;
-  // A sync may have moved the item since this row was rendered. Only an
-  // explicit edit in List / status should move it between destinations.
-  if (isReminder(task) !== isReminder({ status: nextStatus })) {
+  await singleFlight(statusBusy, taskId, async () => {
+    const task = await db.get("tasks", taskId);
+    if (!task) return;
+    // A sync may have moved the item since this row was rendered. Only an
+    // explicit edit in List / status should move it between destinations.
+    if (isReminder(task) !== isReminder({ status: nextStatus })) {
+      await rerender();
+      announce("This item changed lists. Open it to review.");
+      return;
+    }
+    const updated = updateTask(task, { status: nextStatus, snoozedUntil: "" });
+    await db.put("tasks", updated);
     await rerender();
-    announce("This item changed lists. Open it to review.");
-    return;
-  }
-  const updated = updateTask(task, { status: nextStatus, snoozedUntil: "" });
-  await db.put("tasks", updated);
-  await rerender();
-  announce(`Moved "${task.title}" to ${STATUS_LABELS[nextStatus]}.`);
+    announce(`Moved "${task.title}" to ${STATUS_LABELS[nextStatus]}.`);
+  });
 }
 
 export async function wakeTask(taskId) {
