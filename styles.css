@@ -353,7 +353,6 @@ code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-r
   padding: 8px 14px 11px; border-top: 1px solid var(--line);
 }
 .task-foot .mini-btn { flex: 1; min-height: 44px; padding-inline: 5px; }
-.brief-preview { width: 100%; min-height: 180px; max-height: 38dvh; font-size: 16px; }
 
 .task-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
 .priority-label { font-weight: 560; color: var(--muted); }
@@ -560,6 +559,7 @@ dialog[open]::backdrop {
 }
 .field textarea { min-height: 108px; resize: vertical; line-height: 1.48; max-height: 55dvh; overflow-y: auto; }
 .field textarea[data-autogrow] { resize: none; field-sizing: content; }
+.field textarea.brief-preview { width: 100%; min-height: 180px; max-height: 38dvh; font-size: 16px; }
 .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
 .seg { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

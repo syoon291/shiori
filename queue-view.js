@@ -3,7 +3,7 @@
 // GitHub sync banner, and one-tap "Copy Agent Brief".
 import * as db from "./db.js";
 import { queueTasks, doneTasks, splitSnoozed, buildBrief, formatAgentBrief, projectName } from "./tasks.js";
-import { mark, esc, announce, openPanel, panelEl, closeBtn } from "./ui.js";
+import { mark, esc, announce, openPanel, panelEl, closeBtn, singleFlight } from "./ui.js";
 import { renderTaskRow } from "./task-sheet.js";
 import { triggerSyncNow, isSyncBusy } from "./sync-view.js";
 
@@ -14,6 +14,7 @@ let queueTab = "active";
 let projectFilter = "all";
 let copyNote = "";
 let copyTimer = null;
+const handoffBusy = new Set();
 
 function fmtShort(iso) {
   return iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never";
@@ -133,65 +134,83 @@ export async function queueView(tasksPromise) {
     ${token ? "" : syncBanner}`;
 }
 
+function selectRecoverable(ta, text) {
+  if (!ta) return;
+  if (text !== undefined) ta.value = text;
+  ta.focus?.();
+  ta.select?.();
+  ta.setSelectionRange?.(0, ta.value.length);
+}
+
 async function copyBrief() {
   const [tasks, projects] = await Promise.all([db.getAll("tasks"), db.getAll("projects")]);
   const md = formatAgentBrief(tasks, projects, { projectFilter });
   let copied = false;
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(md);
-      copied = true;
-    } catch {}
-  }
+  try {
+    await navigator.clipboard.writeText(md);
+    copied = true;
+  } catch { /* The clipboard may be missing, blocked or denied. */ }
   if (copied) {
     clearTimeout(copyTimer);
     copyNote = "Copied Markdown brief to clipboard.";
     announce(copyNote);
     await rerender();
-    copyTimer = setTimeout(() => { copyNote = ""; rerender(); }, 3500);
+    copyTimer = setTimeout(() => {
+      copyNote = "";
+      if (!globalThis.location || globalThis.location.hash === "#queue") rerender();
+    }, 3500);
+    copyTimer?.unref?.();
   } else {
+    const fallbackMsg = "Clipboard unavailable. Copy the selected text manually.";
     openPanel(`
       <div class="sheet-head">
         <h2 id="panel-title">Agent Brief</h2>
         ${closeBtn}
       </div>
-      <p class="hint">Copy this Markdown prompt into your coding agent:</p>
+      <p class="hint" role="status">${esc(fallbackMsg)}</p>
       <label class="field">
-        <span class="visually-hidden">Agent brief markdown</span>
-        <textarea rows="12" readonly autofocus>${esc(md)}</textarea>
+        <span>Queue handoff</span>
+        <textarea class="brief-preview" rows="12" readonly autofocus></textarea>
       </label>`);
+    selectRecoverable(panelEl()?.querySelector(".brief-preview"), md);
+    announce(fallbackMsg);
   }
 }
 
 export async function handleQueueClick(act, el) {
   if (act === "build-brief") {
-    const [task, projects] = await Promise.all([db.get("tasks", el.dataset.id), db.getAll("projects")]);
-    const md = buildBrief(task ? [task] : [], projects, el.dataset.id);
-    openPanel(`
-      <div class="sheet-head"><h2 id="panel-title">Build brief</h2>${closeBtn}</div>
-      <p class="hint">${esc(projectName(projects, task.project))} · One private item</p>
-      <p class="brief-title">${esc(task.title)}</p>
-      <label class="field"><span>Private handoff</span>
-        <textarea class="brief-preview" rows="10" readonly></textarea>
-      </label>
-      <button type="button" class="btn" data-act="copy-one">Copy build brief</button>
-      <p class="hint" role="status"></p>`, {
-      async click(action) {
-        if (action !== "copy-one") return;
-        const message = panelEl().querySelector('[role="status"]');
-        const preview = panelEl().querySelector(".brief-preview");
-        try {
-          await navigator.clipboard.writeText(md);
-          message.textContent = "Copied. Paste into your agent to review or build.";
-        } catch {
-          preview.focus();
-          preview.select();
-          message.textContent = "Clipboard unavailable. Copy the selected text manually.";
-        }
-      },
+    await singleFlight(handoffBusy, "handoff", async () => {
+      const [task, projects] = await Promise.all([db.get("tasks", el.dataset.id), db.getAll("projects")]);
+      const md = buildBrief(task ? [task] : [], projects, el.dataset.id);
+      openPanel(`
+        <div class="sheet-head"><h2 id="panel-title">Build brief</h2>${closeBtn}</div>
+        <p class="hint">${esc(projectName(projects, task.project))} · One private item</p>
+        <p class="brief-title">${esc(task.title)}</p>
+        <label class="field"><span>Private handoff</span>
+          <textarea class="brief-preview" rows="10" readonly></textarea>
+        </label>
+        <button type="button" class="btn" data-act="copy-one">Copy build brief</button>
+        <p class="hint" role="status"></p>`, {
+        async click(action) {
+          if (action !== "copy-one") return;
+          const message = panelEl()?.querySelector('[role="status"]');
+          const preview = panelEl()?.querySelector(".brief-preview");
+          try {
+            await navigator.clipboard.writeText(md);
+            const okMsg = "Copied. Paste into your agent to review or build.";
+            if (message && message.isConnected !== false) message.textContent = okMsg;
+            announce(okMsg);
+          } catch {
+            const fallbackMsg = "Clipboard unavailable. Copy the selected text manually.";
+            if (preview && preview.isConnected !== false) selectRecoverable(preview);
+            if (message && message.isConnected !== false) message.textContent = fallbackMsg;
+            announce(fallbackMsg);
+          }
+        },
+      });
+      const preview = panelEl()?.querySelector(".brief-preview");
+      if (preview) preview.value = md;
     });
-    const preview = panelEl().querySelector(".brief-preview");
-    preview.value = md;
     return true;
   }
   if (act === "queue-tab") {
@@ -209,7 +228,7 @@ export async function handleQueueClick(act, el) {
     return true;
   }
   if (act === "copy-brief") {
-    await copyBrief();
+    await singleFlight(handoffBusy, "handoff", () => copyBrief());
     return true;
   }
   if (act === "queue-sync") {

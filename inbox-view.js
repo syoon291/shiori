@@ -12,6 +12,7 @@ import { syncErrorNotice } from "./sync-view.js";
 
 let order = "newest";
 let personal = false;
+let submitting = false;
 let rerender = () => {};
 export function setInboxRerender(fn) { rerender = fn; }
 
@@ -24,6 +25,8 @@ const draft = {
   priority: "next",
   project: "general",
 };
+let draftTitleVer = 0;
+let draftNotesVer = 0;
 
 let recognition = null;
 let listening = false;
@@ -165,12 +168,16 @@ export function handleInboxInput(e) {
       mic?.setAttribute("aria-label", "Dictate title");
       form.querySelector?.("#voice-msg")?.remove();
     }
+    const changed = draft.title !== e.target.value;
     draft.title = e.target.value;
-    autoGrow(e.target);
+    if (changed) draftTitleVer++;
+    if (e.type !== "change" || changed) autoGrow(e.target);
   }
   if (e.target.name === "notes") {
+    const changed = draft.notes !== e.target.value;
     draft.notes = e.target.value;
-    autoGrow(e.target);
+    if (changed) draftNotesVer++;
+    if (e.type !== "change" || changed) autoGrow(e.target);
   }
   if (e.target.name === "project") draft.project = e.target.value;
   if (e.target.name === "priority") draft.priority = e.target.value;
@@ -179,29 +186,51 @@ export function handleInboxInput(e) {
 
 export async function handleInboxSubmit(form, submitter) {
   if (form.dataset.form !== "quick-capture") return false;
+  if (submitting) return true;
   stopVoice();
   voiceMsg = "";
-  const title = (form.elements.title?.value || "").trim();
+  const submittedTitle = form.elements.title?.value || "";
+  const title = submittedTitle.trim();
   if (!title) return true;
   // Ignore a stale form while switching destinations and awaiting IndexedDB.
   if ((form.dataset.destination === "me") !== personal) return true;
+  const submittedNotes = draft.notesOpen ? (form.elements.notes?.value || "") : draft.notes;
   const status = personal ? "reminder" : submitter?.dataset?.submitStatus === "queued" ? "queued" : "inbox";
   const task = createTask({
     title,
-    notes: draft.notesOpen ? (form.elements.notes?.value || "") : draft.notes,
+    notes: submittedNotes,
     kind: personal ? "task" : draft.kind,
     priority: form.elements.priority?.value || draft.priority,
     project: form.elements.project?.value || draft.project,
     status,
   });
-  await db.put("tasks", task);
-  draft.title = "";
-  draft.notes = "";
-  draft.notesOpen = false;
-  await rerender();
-  announce(status === "reminder" ? "Added to Reminders." : status === "queued" ? `Queued "${task.title}" for agent.` : `Saved "${task.title}" to Inbox.`);
-  document.getElementById("capture-title")?.focus();
-  return true;
+  const titleVer = draftTitleVer;
+  const notesVer = draftNotesVer;
+  submitting = true;
+  try {
+    await db.put("tasks", task);
+    const liveTitle = form.elements.title?.value;
+    const liveNotes = draft.notesOpen ? form.elements.notes?.value : undefined;
+    const titleChanged = draftTitleVer !== titleVer || (liveTitle !== undefined && liveTitle !== submittedTitle);
+    const notesChanged = draftNotesVer !== notesVer || (liveNotes !== undefined && liveNotes !== submittedNotes);
+    if (titleChanged) {
+      if (draftTitleVer === titleVer && liveTitle !== undefined) draft.title = liveTitle;
+    } else {
+      draft.title = "";
+    }
+    if (notesChanged) {
+      if (draftNotesVer === notesVer && liveNotes !== undefined) draft.notes = liveNotes;
+    } else {
+      draft.notes = "";
+      if (!draft.title) draft.notesOpen = false;
+    }
+    await rerender();
+    announce(status === "reminder" ? "Added to Reminders." : status === "queued" ? `Queued "${task.title}" for agent.` : `Saved "${task.title}" to Inbox.`);
+    document.getElementById("capture-title")?.focus();
+    return true;
+  } finally {
+    submitting = false;
+  }
 }
 
 function toggleVoice() {
@@ -228,6 +257,7 @@ function toggleVoice() {
     const speech = [...ev.results].map(r => r[0]?.transcript || "").join("").trim();
     const text = [prefix, speech].filter(Boolean).join(" ");
     if (text) {
+      if (draft.title !== text) draftTitleVer++;
       draft.title = text;
       const input = document.getElementById("capture-title");
       if (input) {
